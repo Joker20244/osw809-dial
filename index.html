@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>خلفية ساعة أوريمو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@400;700;900&family=Amiri&family=Tajawal:wght@400;700&family=Almarai:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e1116; --card:#171c24; --card2:#1f2630; --line:#2b3442;
+  --txt:#e8edf5; --dim:#93a1b5; --accent:#3ddc84; --accent2:#2bb673; --warn:#ffb020; --bad:#ff5d5d;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt);
+  font-family:Cairo,system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:17px; line-height:1.6; padding:14px 14px 60px;
+  -webkit-text-size-adjust:100%;
+}
+h1{font-family:Lalezar,Cairo,sans-serif; font-size:30px; margin:0 0 2px; font-weight:400}
+.sub{color:var(--dim); font-size:14px; margin:0 0 16px}
+.card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; margin:0 0 14px}
+.card h2{font-size:20px; margin:0 0 12px; display:flex; align-items:center; gap:8px}
+.num{background:var(--card2); border:1px solid var(--line); color:var(--dim); width:28px; height:28px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center; font-size:15px; font-family:Cairo}
+button{
+  font-family:Cairo,sans-serif; font-size:18px; font-weight:700;
+  background:var(--card2); color:var(--txt); border:1px solid var(--line);
+  border-radius:14px; padding:14px 18px; width:100%; margin:6px 0; cursor:pointer;
+  min-height:52px; transition:filter .15s;
+}
+button:active{filter:brightness(1.25)}
+button.primary{background:linear-gradient(180deg,var(--accent),var(--accent2)); color:#06240f; border:none}
+button.ghost{background:transparent}
+button:disabled{opacity:.45}
+.row{display:flex; gap:10px}
+.row>*{flex:1}
+label{display:block; font-size:14px; color:var(--dim); margin:12px 0 4px}
+select,input[type=file],input[type=text],input[type=number]{
+  width:100%; background:var(--card2); color:var(--txt); border:1px solid var(--line);
+  border-radius:12px; padding:12px; font-family:Cairo,sans-serif; font-size:16px;
+}
+input[type=range]{width:100%; accent-color:var(--accent); height:34px}
+input[type=color]{width:100%; height:44px; background:var(--card2); border:1px solid var(--line); border-radius:12px}
+.pill{display:inline-flex; align-items:center; gap:7px; background:var(--card2); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:14px; color:var(--dim)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--dim)}
+.dot.ok{background:var(--accent)} .dot.bad{background:var(--bad)} .dot.wait{background:var(--warn)}
+.info{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px}
+.info div{background:var(--card2); border:1px solid var(--line); border-radius:12px; padding:10px}
+.info b{display:block; font-size:12px; color:var(--dim); font-weight:400}
+.info span{font-size:15px; word-break:break-word}
+.previewWrap{display:flex; justify-content:center; margin:6px 0 4px}
+#preview{width:240px; height:296px; border-radius:20px; background:#000; box-shadow:0 12px 40px rgba(0,0,0,.55); image-rendering:auto}
+.hint{font-size:13px; color:var(--dim); margin:8px 0 0}
+.log{background:#0a0d12; border:1px solid var(--line); border-radius:12px; padding:10px; height:170px; overflow:auto; font-family:ui-monospace,monospace; font-size:12px; direction:ltr; text-align:left; white-space:pre-wrap; color:#9fb3c8}
+.bar{height:12px; background:var(--card2); border-radius:99px; overflow:hidden; margin:10px 0}
+.bar i{display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent2),var(--accent)); transition:width .2s}
+.tag{font-size:12px; padding:3px 9px; border-radius:99px; border:1px solid var(--line); color:var(--dim)}
+.tag.ok{color:var(--accent); border-color:#2f5f45}
+.tag.bad{color:var(--bad); border-color:#5f2f2f}
+.foot{color:var(--dim); font-size:12px; text-align:center; margin-top:18px}
+details summary{cursor:pointer; color:var(--dim); font-size:14px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<h1>خلفية ساعة أوريمو</h1>
+<p class="sub">ارسم خلفيتك، اختار خط عربي، ونزّلها على الساعة.</p>
+
+<!-- ===================== 1. الاتصال ===================== -->
+<section class="card" id="card-connect">
+  <h2><span class="num">1</span> الاتصال بالساعة</h2>
+  <div id="connPill" class="pill"><span class="dot" id="connDot"></span><span id="connTxt">مش متصل</span></div>
+  <div class="info" id="devInfo" style="display:none">
+    <div><b>الماركة</b><span id="iMan">-</span></div>
+    <div><b>إصدار السوفت</b><span id="iSw">-</span></div>
+    <div><b>البطارية</b><span id="iBat">-</span></div>
+    <div><b>الواجهة الحالية</b><span id="iFace">-</span></div>
+  </div>
+  <button class="primary" id="btnConnect">اتصل بالساعة</button>
+  <button id="btnRead">اقرأ بيانات الساعة (قراءة فقط)</button>
+  <p class="hint">اقفل البلوتوث في الموبايل أو اقفل تطبيق أوريمو قبل الرفع، عشان ماسك الاتصال بالساعة.</p>
+</section>
+
+<!-- ===================== 2. التصميم ===================== -->
+<section class="card" id="card-design">
+  <h2><span class="num">2</span> التصميم</h2>
+  <div class="previewWrap"><canvas id="preview" width="480" height="592"></canvas></div>
+  <p class="hint" style="text-align:center">المعاينة دي هي بالظبط اللي هيظهر على الساعة (240×296).</p>
+
+  <label>صورة الخلفية</label>
+  <input type="file" id="bgFile" accept="image/*">
+  <div class="row">
+    <div><label>تغميق الصورة</label><input type="range" id="scrim" min="0" max="80" value="25"></div>
+    <div><label>الإضاءة</label><input type="range" id="bright" min="40" max="160" value="100"></div>
+  </div>
+
+  <label>الخط</label>
+  <select id="fontSel">
+    <option value="Lalezar">Lalezar</option>
+    <option value="Cairo" selected>Cairo</option>
+    <option value="Amiri">Amiri</option>
+    <option value="Tajawal">Tajawal</option>
+    <option value="Almarai">Almarai</option>
+    <option value="Noto Kufi Arabic">Noto Kufi Arabic</option>
+    <option value="user">خط من عندك (TTF/OTF)</option>
+  </select>
+  <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" style="margin-top:8px">
+
+  <div class="row">
+    <div>
+      <label>الأرقام</label>
+      <select id="digitStyle">
+        <option value="ar" selected>عربية ٠١٢٣٤٥٦٧٨٩</option>
+        <option value="en">إنجليزية 0123456789</option>
+      </select>
+    </div>
+    <div>
+      <label>لون الأرقام</label>
+      <input type="color" id="color" value="#ffffff">
+    </div>
+  </div>
+
+  <div class="row">
+    <div><label>حجم الخط</label><input type="range" id="fontSize" min="30" max="110" value="72"></div>
+    <div><label>مكان الوقت (فوق/تحت)</label><input type="range" id="posY" min="0" max="100" value="66"></div>
+  </div>
+
+  <div class="row">
+    <div><label>حدود (أوتبلاين)</label><input type="range" id="outline" min="0" max="10" value="4"></div>
+    <div><label>لون الحدود</label><input type="color" id="outlineColor" value="#000000"></div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label>لوحة تحت الأرقام</label>
+      <select id="plate"><option value="0">بدون</option><option value="1" selected>شريط شفاف</option></select>
+    </div>
+    <div>
+      <label>شفافية اللوحة (100 = مصمت)</label>
+      <input type="range" id="plateAlpha" min="0" max="100" value="100">
+    </div>
+    <div>
+      <label>لون اللوحة</label>
+      <input type="color" id="plateColor" value="#000000">
+    </div>
+  </div>
+
+  <div class="row">
+    <div><label>تاريخ اليوم</label><select id="showDay"><option value="0" selected>لا</option><option value="1">نعم</option></select></div>
+    <div><label>اسم اليوم</label><select id="showName"><option value="0" selected>لا</option><option value="1">نعم</option></select></div>
+  </div>
+
+  <label>جرّب وقت معين</label>
+  <input type="range" id="scrub" min="0" max="1439" value="630">
+  <p class="hint" id="scrubTxt">10:30</p>
+</section>
+
+<!-- ===================== 3. الرفع ===================== -->
+<section class="card" id="card-flash">
+  <h2><span class="num">3</span> التنزيل على الساعة</h2>
+  <button id="btnBuild">جهّز الملف (من غير بلوتوث)</button>
+  <button class="primary" id="btnFlash" disabled>ارفع على الساعة</button>
+  <div class="bar"><i id="prog"></i></div>
+  <p class="hint" id="flashTxt">جاهز.</p>
+  <div class="row" style="margin-top:10px">
+    <button class="ghost" id="btnFace">اقرأ الواجهة الحالية</button>
+    <button class="ghost" id="btnBack" disabled>ارجع لواجهة أصلية</button>
+  </div>
+  <label>سجل البيانات (للإصلاح)</label>
+  <div class="log" id="log"></div>
+  <details style="margin-top:12px">
+    <summary>إزاي أرجّع الساعة لو حصل مشكلة؟</summary>
+    <p class="hint">الملف ده بيانات مش سوفتوير، فمش بيبوّظ الساعة. لو ظهرت واجهة غريبة: دوس "ارجع لواجهة أصلية" واختار رقم، أو افتح تطبيق أوريمو واختار أي واجهة جاهزة. لو الساعة مش بترد: اقفل البلوتوث في الموبايل وشغّله، ولو لسه، دوس زرار الساعة ١٠ ثواني.</p>
+  </details>
+</section>
+<p class="foot">البيانات بتتحفظ في المتصفح. مفيش أي حاجة بتتبعت لأي سيرفر.</p>
+<script>
+/* ============================================================
+   الجزء الأول: الحالة والرسم وتكوين ملف الواجهة
+   ============================================================ */
+const W = 240, H = 296;
+const $ = id => document.getElementById(id);
+
+const state = {
+  bgImg: null,
+  font: 'Cairo',
+  userFontName: null,
+  digitStyle: 'ar',
+  color: '#ffffff',
+  fontSize: 72,
+  posY: 66,
+  outline: 4,
+  outlineColor: '#000000',
+  plate: 1,
+  plateAlpha: 100,
+  plateColor: '0,0,0',
+  scrim: 25,
+  bright: 100,
+  showDay: 0,
+  showName: 0,
+  time: 630
+};
+
+const AR_DIGITS = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+const EN_DIGITS = ['0','1','2','3','4','5','6','7','8','9'];
+const AR_DAYS = ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+
+function digitChars(){ return state.digitStyle === 'ar' ? AR_DIGITS : EN_DIGITS; }
+function activeFont(){ return state.userFontName || state.font; }
+
+/* ---------- قاعدة الخلفية (صورة + تغميق + لوحة) ---------- */
+function buildBase(){
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0,0,W,H);
+  if (state.bgImg){
+    const im = state.bgImg;
+    const s = Math.max(W/im.width, H/im.height);
+    const dw = im.width*s, dh = im.height*s;
+    x.filter = 'brightness(' + (state.bright/100) + ')';
+    x.drawImage(im, (W-dw)/2, (H-dh)/2, dw, dh);
+    x.filter = 'none';
+  } else {
+    const g = x.createLinearGradient(0,0,W,H);
+    g.addColorStop(0,'#1b3a2a'); g.addColorStop(1,'#0b1220');
+    x.fillStyle = g; x.fillRect(0,0,W,H);
+  }
+  if (state.scrim > 0){
+    x.fillStyle = 'rgba(0,0,0,' + (state.scrim/100) + ')';
+    x.fillRect(0,0,W,H);
+  }
+  if (state.plate){
+    const g = geo();
+    const a = state.plateAlpha/100;
+    const t = g.time[0];
+    x.fillStyle = 'rgba(' + state.plateColor + ',' + a + ')';
+    const px = t.x - 8, py = t.y - 8;
+    const pw = (g.time[3].x + g.time[3].w) - t.x + 16, ph = t.h + 16;
+    const r = Math.min(16, ph/2);
+    x.beginPath();
+    if (x.roundRect) x.roundRect(px, py, pw, ph, r);
+    else x.rect(px, py, pw, ph);
+    x.fill();
+  }
+  return c;
+}
+
+/* ---------- هندسة العناصر ---------- */
+function geo(){
+  let h = state.fontSize;
+  let w = Math.round(h*0.70);
+  const gap = 2;
+  const maxW = W - 12;
+  if (4*w + 3*gap > maxW){
+    w = Math.floor((maxW - 3*gap)/4);
+    h = Math.round(w/0.70);
+  }
+  if (h > H - 40) h = H - 40;
+  const totalW = 4*w + 3*gap;
+  const x0 = Math.round((W-totalW)/2);
+  const maxY = H - h;
+  const y = Math.round(maxY * (state.posY/100));
+  const slots = [0,1,2,3].map(i => ({ x: x0 + i*(w+gap), y, w, h }));
+  const out = { time: slots, w, h };
+  let yy = y + h + 8;
+  if (state.showDay){
+    const dh = Math.round(h*0.5), dw = Math.round(dh*0.70);
+    out.day = { x: Math.round(W/2 - dw), y: yy, w: dw, h: dh };
+    yy += dh + 6;
+  }
+  if (state.showName){
+    const nh = Math.round(h*0.42);
+    out.name = { x: Math.round(W/2 - 75), y: yy, w: 150, h: nh };
+  }
+  return out;
+}
+
+/* ---------- رسم حرف واحد جوه مستطيل ---------- */
+function drawGlyph(x, ch, r){
+  x.save();
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.font = '700 ' + r.h + 'px "' + activeFont() + '"';
+  const cx = r.x + r.w/2, cy = r.y + r.h/2;
+  if (state.outline > 0){
+    x.lineWidth = state.outline;
+    x.strokeStyle = state.outlineColor;
+    x.lineJoin = 'round';
+    x.strokeText(ch, cx, cy, r.w);
+  }
+  x.fillStyle = state.color;
+  x.fillText(ch, cx, cy, r.w);
+  x.restore();
+}
+
+function hhmm(t){
+  return [Math.floor(t/60)%24, t%60];
+}
+
+/* ---------- المعاينة ---------- */
+function renderPreview(){
+  const cv = $('preview');
+  const x = cv.getContext('2d');
+  x.setTransform(2,0,0,2,0,0);
+  x.imageSmoothingQuality = 'high';
+  renderFaceTo(x);
+  x.setTransform(1,0,0,1,0,0);
+}
+
+function renderFaceTo(x){
+  const base = buildBase();
+  x.drawImage(base, 0, 0);
+  const g = geo();
+  const [hh, mm] = hhmm(state.time);
+  const d = digitChars();
+  const h1 = Math.floor(hh/10), h2 = hh%10;
+  const m1 = Math.floor(mm/10), m2 = mm%10;
+  if (!(h1 === 0 && !leadZero())) drawGlyph(x, d[h1], g.time[0]);
+  drawGlyph(x, d[h2], g.time[1]);
+  drawGlyph(x, d[m1], g.time[2]);
+  drawGlyph(x, d[m2], g.time[3]);
+  const now = new Date();
+  if (g.day){
+    const day = now.getDate();
+    drawGlyph(x, d[Math.floor(day/10)], g.day);
+    const r2 = Object.assign({}, g.day, { x: g.day.x + g.day.w + 2 });
+    drawGlyph(x, d[day%10], r2);
+  }
+  if (g.name) drawGlyph(x, AR_DAYS[now.getDay()], g.name);
+}
+
+function leadZero(){ return false; }
+
+function crc16(data){
+  let crc = 0xFEEA;
+  for (let i = 0; i < data.length; i++){
+    crc ^= (data[i] << 8);
+    for (let b = 0; b < 8; b++){
+      crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+    }
+  }
+  return crc & 0xFFFF;
+}
+
+function rgb565LE(ctx, w, h){
+  const img = ctx.getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w*h*2);
+  for (let i = 0, o = 0; i < img.length; i += 4, o += 2){
+    const v = ((img[i] >> 3) << 11) | ((img[i+1] >> 2) << 5) | (img[i+2] >> 3);
+    out[o] = v & 0xFF;
+    out[o+1] = (v >> 8) & 0xFF;
+  }
+  return out;
+}
+
+function blobFor(base, rect, ch){
+  const c = document.createElement('canvas');
+  c.width = rect.w; c.height = rect.h;
+  const x = c.getContext('2d');
+  x.drawImage(base, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+  if (ch !== null && ch !== undefined){
+    drawGlyph(x, ch, { x: 0, y: 0, w: rect.w, h: rect.h });
+  }
+  return rgb565LE(x, rect.w, rect.h);
+}
+
+function buildFace(){
+  const base = buildBase();
+  const g = geo();
+  const d = digitChars();
+  const blobs = [];
+  const elements = [];
+
+  const bgCtx = base.getContext('2d');
+  blobs.push(rgb565LE(bgCtx, W, H));
+  elements.push({ type: 0x01, idx: 0, x: 0, y: 0, w: W, h: H });
+
+  const shared = state.plate && state.plateAlpha >= 100;
+  const types = [0x40, 0x41, 0x43, 0x44];
+  if (shared){
+    /* مجموعة خاصة بخانة عشرات الساعة: الصفر فيها فاضي */
+    const setA = blobs.length;
+    for (let n = 0; n < 10; n++) blobs.push(blobFor(base, g.time[0], (n === 0 && !leadZero()) ? null : d[n]));
+    elements.push({ type: types[0], idx: setA, x: g.time[0].x, y: g.time[0].y, w: g.time[0].w, h: g.time[0].h });
+    /* مجموعة مشتركة للخانات التلاتة التانية: الصفر ظاهر */
+    const setB = blobs.length;
+    for (let n = 0; n < 10; n++) blobs.push(blobFor(base, g.time[0], d[n]));
+    for (let i = 1; i < 4; i++){
+      const r = g.time[i];
+      elements.push({ type: types[i], idx: setB, x: r.x, y: r.y, w: r.w, h: r.h });
+    }
+  } else {
+    types.forEach((t, i) => {
+      const r = g.time[i];
+      const first = blobs.length;
+      for (let n = 0; n < 10; n++){
+        blobs.push(blobFor(base, r, (i === 0 && n === 0 && !leadZero()) ? null : d[n]));
+      }
+      elements.push({ type: t, idx: first, x: r.x, y: r.y, w: r.w, h: r.h });
+    });
+  }
+
+  if (g.day){
+    const first = blobs.length;
+    for (let n = 0; n < 10; n++) blobs.push(blobFor(base, g.day, d[n]));
+    elements.push({ type: 0x30, idx: first, x: g.day.x, y: g.day.y, w: g.day.w, h: g.day.h });
+  }
+
+  if (g.name){
+    const first = blobs.length;
+    for (let n = 0; n < 7; n++) blobs.push(blobFor(base, g.name, AR_DAYS[n]));
+    elements.push({ type: 0x60, idx: first, x: g.name.x, y: g.name.y, w: g.name.w, h: g.name.h });
+  }
+
+  const HDR = 1900;
+  let total = HDR;
+  const offsets = new Uint32Array(250);
+  for (let i = 0; i < blobs.length; i++){ offsets[i] = total - HDR; total += blobs[i].length; }
+
+  const buf = new Uint8Array(total);
+  const dv = new DataView(buf.buffer);
+  buf[0] = 0x81;
+  buf[1] = elements.length;
+  buf[2] = blobs.length;
+  dv.setUint16(3, 50001, true);
+  let p = 5;
+  elements.forEach(e => {
+    buf[p] = e.type;
+    buf[p+1] = e.idx;
+    dv.setUint16(p+2, e.x, true);
+    dv.setUint16(p+4, e.y, true);
+    dv.setUint16(p+6, e.w, true);
+    dv.setUint16(p+8, e.h, true);
+    p += 10;
+  });
+  for (let i = 0; i < 250; i++) dv.setUint32(400 + i*4, offsets[i], true);
+  dv.setUint16(1400, 0, true);
+  let off = HDR;
+  for (let i = 0; i < blobs.length; i++){ buf.set(blobs[i], off); off += blobs[i].length; }
+  return { bytes: buf, elements, blobs, size: total };
+}
+
+function validateFace(bytes){
+  const errs = [];
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 1900) errs.push('small header');
+  if (bytes[0] !== 0x81) errs.push('fileID ' + bytes[0]);
+  const dataCount = bytes[1], blobCount = bytes[2];
+  if (dataCount < 1 || dataCount > 39) errs.push('dataCount ' + dataCount);
+  const offs = [];
+  for (let i = 0; i < blobCount; i++){
+    const o = dv.getUint32(400 + i*4, true);
+    if (o === 0 && i > 0) errs.push('offset0 at ' + i);
+    offs.push(o);
+  }
+  for (let i = 1; i < offs.length; i++) if (offs[i] <= offs[i-1]) errs.push('offsets not increasing at ' + i);
+  let p = 5;
+  for (let i = 0; i < dataCount; i++){
+    const w = dv.getUint16(p+6, true), h = dv.getUint16(p+8, true);
+    const x = dv.getUint16(p+2, true), y = dv.getUint16(p+4, true);
+    if (w === 0 || h === 0) errs.push('empty rect ' + i);
+    if (x + w > 400 || y + h > 400) errs.push('off screen ' + i);
+    p += 10;
+  }
+  const last = blobCount > 0 ? offs[blobCount-1] : 0;
+  if (bytes.length <= 1900 + last) errs.push('truncated');
+  return errs;
+}
+
+/* ============================================================
+   الجزء الثالث: البلوتوث
+   ============================================================ */
+const SVC = 0xfeea, CH_CMD = 0xfee2, CH_FILE = 0xfee6, CH_NOTI = 0xfee3;
+const SLOT_GALLERY = 0x74, APPLY_GALLERY = 0x0d;
+let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244;
+let waiters = [], queue = [], seenFace = null;
+
+function log(msg){
+  const el = $('log');
+  el.textContent += msg + '\n';
+  el.scrollTop = el.scrollHeight;
+}
+function hex(u8){
+  return Array.from(u8).map(b => b.toString(16).padStart(2,'0')).join(' ');
+}
+function frame(op, payload){
+  payload = payload || new Uint8Array(0);
+  const n = 5 + payload.length;
+  const hi = mtu20 ? 0x10 : (n > 255 ? 0x20 + (n >> 8) : 0x20);
+  const out = new Uint8Array(n);
+  out[0] = 0xFE; out[1] = 0xEA; out[2] = hi & 0xFF; out[3] = n & 0xFF; out[4] = op;
+  out.set(payload, 5);
+  return out;
+}
+function u16be(v){ return new Uint8Array([(v>>8)&255, v&255]); }
+function u32be(v){ return new Uint8Array([(v>>>24)&255,(v>>16)&255,(v>>8)&255,v&255]); }
+
+function setConn(txt, cls){
+  $('connTxt').textContent = txt;
+  $('connDot').className = 'dot ' + (cls || '');
+}
+
+async function connect(){
+  if (!navigator.bluetooth) throw new Error('المتصفح مش بيدعم Web Bluetooth. استخدم Chrome على أندرويد أو كروم على الكمبيوتر.');
+  if (dev && dev.gatt.connected) return;
+  setConn('بيدوّر على الساعة...', 'wait');
+  try {
+    dev = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'OSW' }, { services: [SVC] }],
+      optionalServices: [SVC, 0x180a, 0x180f]
+    });
+  } catch(e){
+    if (e && e.name === 'NotFoundError'){ setConn('مش متصل'); throw new Error('مختارتش ساعة.'); }
+    log('فلتر الاسم ملقاش حاجة، بنجرب كل الأجهزة');
+    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [SVC, 0x180a, 0x180f] });
+  }
+  dev.addEventListener('gattserverdisconnected', () => { setConn('الاتصال قطع', 'bad'); });
+  log('بنوصل بـ ' + (dev.name || 'watch'));
+  srv = await dev.gatt.connect();
+  const s = await srv.getPrimaryService(SVC);
+  chr.cmd = await s.getCharacteristic(CH_CMD);
+  chr.file = await s.getCharacteristic(CH_FILE);
+  chr.noti = await s.getCharacteristic(CH_NOTI);
+  await chr.noti.startNotifications();
+  chr.noti.addEventListener('characteristicvaluechanged', ev => {
+    const v = new Uint8Array(ev.target.value.buffer.slice(0));
+    log('<- ' + hex(v));
+    const w = waiters.shift();
+    if (w) w(v); else queue.push(v);
+  });
+  setConn('متصل', 'ok');
+  await readInfo();
+}
+
+async function readInfo(){
+  try {
+    const info = await srv.getPrimaryService(0x180a);
+    const man = await (await info.getCharacteristic(0x2a29)).readValue();
+    const sw  = await (await info.getCharacteristic(0x2a28)).readValue();
+    $('iMan').textContent = new TextDecoder().decode(man).replace(/\0+$/,'');
+    $('iSw').textContent  = new TextDecoder().decode(sw).replace(/\0+$/,'');
+    $('devInfo').style.display = 'grid';
+  } catch(e){ log('مش قادر أقرا بيانات الجهاز: ' + e.message); }
+  try {
+    const bat = await srv.getPrimaryService(0x180f);
+    const lvl = (await (await bat.getCharacteristic(0x2a19)).readValue()).getUint8(0);
+    $('iBat').textContent = lvl + '%';
+    return lvl;
+  } catch(e){ return null; }
+}
+
+function next(timeout){
+  if (queue.length) return Promise.resolve(queue.shift());
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { waiters = waiters.filter(w => w !== f); rej(new Error('الساعة مبقتش بترد')); }, timeout || 20000);
+    const f = v => { clearTimeout(t); res(v); };
+    waiters.push(f);
+  });
+}
+
+async function send(op, payload){
+  const f = frame(op, payload);
+  log('-> ' + hex(f));
+  await chr.cmd.writeValueWithoutResponse(f);
+}
+
+async function queryFace(){
+  queue = [];
+  await send(0x29);
+  const end = Date.now() + 3000;
+  while (Date.now() < end){
+    let p;
+    try { p = await next(end - Date.now()); } catch(e){ break; }
+    if (p && p.length >= 6 && p[4] === 0x29){ seenFace = p[5]; $('iFace').textContent = p[5]; return p[5]; }
+  }
+  return null;
+}
+
+async function writeChunks(bytes, total){
+  for (;;){
+    const p = await next(20000);
+    if (!p || p[0] !== 0xFE || p[1] !== 0xEA || p.length < 5) continue;
+    const op = p[4];
+    if (op === 0xBA && p[5] === 0x01 && p.length >= 8){
+      chunk = p[6] | (p[7] << 8);
+      log('حجم القطعة من الساعة: ' + chunk);
+      continue;
+    }
+    if (op !== SLOT_GALLERY) continue;
+    if (p[3] === 0x07){
+      const idx = (p[5] << 8) | p[6];
+      const start = idx * chunk, stop = Math.min(start + chunk, bytes.length);
+      if (start >= bytes.length) throw new Error('الساعة طلبت قطعة بعد آخر الملف');
+      try {
+        await chr.file.writeValueWithoutResponse(bytes.subarray(start, stop));
+      } catch(e){
+        if (chunk > 20){ chunk = 20; throw new Error('retry-small'); }
+        throw e;
+      }
+      if (chunk > 20) await new Promise(r => setTimeout(r, 8));
+      $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
+      return { done: false, stop };
+    }
+    if (p[3] === 0x09){
+      const got = (((p[5] << 24) | (p[6] << 16) | (p[7] << 8) | p[8]) >>> 0) & 0xFFFF;
+      return { done: true, crc: got };
+    }
+  }
+}
+
+async function flash(bytes){
+  const total = bytes.length;
+  const myCrc = crc16(bytes);
+  $('flashTxt').textContent = 'بنرفع ' + Math.round(total/1024) + ' كيلو...';
+  log('حجم الملف ' + total + ' بايت، CRC ' + myCrc.toString(16));
+  queue = []; waiters = [];
+  let attempt = 0;
+  for (;;){
+    attempt++;
+    try {
+      chunk = chunk > 20 ? 244 : 20;
+      $('prog').style.width = '0%';
+      await send(SLOT_GALLERY, u32be(total));
+      for (;;){
+        const r = await writeChunks(bytes, total);
+        if (r.done){
+          const ok = r.crc === myCrc;
+          await send(SLOT_GALLERY, new Uint8Array(ok ? [0,0,0,0] : [255,255,255,255]));
+          if (!ok) throw new Error('الملف وصل غلط (CRC). جرّب تاني.');
+          await new Promise(res => setTimeout(res, 1200));
+          await send(0x19, new Uint8Array([APPLY_GALLERY]));
+          $('prog').style.width = '100%';
+          $('flashTxt').textContent = 'اترفع! الساعة المفروض تعرضه دلوقتي.';
+          log('تم الرفع بنجاح');
+          setTimeout(queryFace, 1500);
+          return true;
+        }
+      }
+    } catch(e){
+      if (e.message === 'retry-small' && attempt < 3){
+        log('الساعة مش بتقبل قطع كبيرة، بنجرب قطع 20 بايت');
+        await new Promise(res => setTimeout(res, 600));
+        continue;
+      }
+      if (attempt < 2){
+        log('حصل خطأ: ' + e.message + ' بنعيد المحاولة مرة واحدة');
+        await new Promise(res => setTimeout(res, 1500));
+        continue;
+      }
+      throw e;
+    }
+  }
+}
+
+/* ============================================================
+   الجزء الرابع: ربط الواجهة
+   ============================================================ */
+function bindRange(id, key, after){
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    state[key] = Number(el.value);
+    renderPreview();
+    if (after) after();
+    saveSettings();
+  });
+}
+
+function saveSettings(){
+  try {
+    const copy = Object.assign({}, state);
+    delete copy.bgImg;
+    localStorage.setItem('osw809', JSON.stringify(copy));
+  } catch(e){}
+}
+
+function loadSettings(){
+  try {
+    const s = JSON.parse(localStorage.getItem('osw809') || '{}');
+    Object.assign(state, s);
+    state.bgImg = null;
+    $('fontSel').value = state.font;
+    $('digitStyle').value = state.digitStyle;
+    $('color').value = state.color;
+    $('fontSize').value = state.fontSize;
+    $('posY').value = state.posY;
+    $('outline').value = state.outline;
+    $('outlineColor').value = state.outlineColor;
+    $('plate').value = String(state.plate);
+    $('plateAlpha').value = state.plateAlpha;
+    $('plateColor').value = '#' + state.plateColor.split(',').map(n => Number(n).toString(16).padStart(2,'0')).join('');
+    $('scrim').value = state.scrim;
+    $('bright').value = state.bright;
+    $('showDay').value = String(state.showDay);
+    $('showName').value = String(state.showName);
+    $('scrub').value = state.time;
+  } catch(e){}
+}
+
+function updateScrub(){
+  const [h, m] = hhmm(state.time);
+  $('scrubTxt').textContent = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+
+$('btnConnect').addEventListener('click', async () => {
+  try { await connect(); } catch(e){ setConn('مش متصل','bad'); $('flashTxt').textContent = e.message; log(e.message); }
+});
+
+$('btnRead').addEventListener('click', async () => {
+  try {
+    if (!dev || !dev.gatt.connected) await connect();
+    await readInfo();
+    const f = await queryFace();
+    $('flashTxt').textContent = f === null ? 'مقدرتش أقرا رقم الواجهة' : ('الواجهة الحالية رقم ' + f);
+  } catch(e){ $('flashTxt').textContent = e.message; log(e.message); }
+});
+
+$('bgFile').addEventListener('change', ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => { state.bgImg = img; renderPreview(); };
+  img.src = URL.createObjectURL(f);
+});
+
+$('fontSel').addEventListener('change', ev => {
+  if (ev.target.value === 'user'){ $('fontFile').click(); return; }
+  state.font = ev.target.value; state.userFontName = null;
+  renderPreview(); saveSettings();
+});
+
+$('fontFile').addEventListener('change', async ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    const buf = await f.arrayBuffer();
+    const face = new FontFace('UserFont', buf);
+    await face.load();
+    document.fonts.add(face);
+    state.userFontName = 'UserFont';
+    $('fontSel').value = 'user';
+    renderPreview(); saveSettings();
+    $('flashTxt').textContent = 'الخط اتضاف: ' + f.name;
+  } catch(e){ $('flashTxt').textContent = 'الخط مش مقروء: ' + e.message; }
+});
+
+function hexToRgb(h){
+  const v = h.replace('#','');
+  return parseInt(v.substr(0,2),16) + ',' + parseInt(v.substr(2,2),16) + ',' + parseInt(v.substr(4,2),16);
+}
+
+$('plateColor').addEventListener('input', e => { state.plateColor = hexToRgb(e.target.value); renderPreview(); saveSettings(); });
+
+$('digitStyle').addEventListener('change', e => { state.digitStyle = e.target.value; renderPreview(); saveSettings(); });
+$('color').addEventListener('input', e => { state.color = e.target.value; renderPreview(); saveSettings(); });
+$('outlineColor').addEventListener('input', e => { state.outlineColor = e.target.value; renderPreview(); saveSettings(); });
+$('plate').addEventListener('change', e => { state.plate = Number(e.target.value); renderPreview(); saveSettings(); });
+$('showDay').addEventListener('change', e => { state.showDay = Number(e.target.value); renderPreview(); saveSettings(); });
+$('showName').addEventListener('change', e => { state.showName = Number(e.target.value); renderPreview(); saveSettings(); });
+
+bindRange('fontSize','fontSize');
+bindRange('posY','posY');
+bindRange('outline','outline');
+bindRange('plateAlpha','plateAlpha');
+bindRange('scrim','scrim');
+bindRange('bright','bright');
+
+$('scrub').addEventListener('input', e => {
+  state.time = Number(e.target.value);
+  updateScrub(); renderPreview();
+});
+
+let lastBuild = null;
+function prepare(){
+  const built = buildFace();
+  const errs = validateFace(built.bytes);
+  lastBuild = built;
+  const kb = (built.size/1024).toFixed(1);
+  const badge = errs.length ? ('فيه مشكلة: ' + errs.join(', ')) : 'الملف سليم';
+  $('flashTxt').textContent = kb + ' كيلو، ' + built.blobs.length + ' صورة، ' + badge;
+  log('الملف: ' + built.size + ' بايت، CRC ' + crc16(built.bytes).toString(16) + '، ' + badge);
+  $('btnFlash').disabled = errs.length > 0;
+  return built;
+}
+
+$('btnBuild').addEventListener('click', () => {
+  try {
+    const b = prepare();
+    const blob = new Blob([b.bytes], {type:'application/octet-stream'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'osw809-dial.bin';
+    a.click();
+  } catch(e){ $('flashTxt').textContent = 'خطأ: ' + e.message; log(e.stack || e.message); }
+});
+
+$('btnFlash').addEventListener('click', async () => {
+  try {
+    const b = lastBuild || prepare();
+    if (!dev || !dev.gatt.connected) await connect();
+    const bat = await readInfo();
+    if (bat !== null && bat < 30) throw new Error('البطارية ' + bat + '%. اشحن الساعة فوق 50% الأول.');
+    const ok = confirm('هنرفع واجهة جديدة على الساعة.\n\nالحجم: ' + (b.size/1024).toFixed(1) + ' كيلو\nالواجهة الحالية: ' + (seenFace === null ? 'مش معروفة' : seenFace) + '\n\nمتأكد؟');
+    if (!ok) return;
+    $('btnFlash').disabled = true;
+    await flash(b.bytes);
+    $('btnBack').disabled = false;
+  } catch(e){
+    $('flashTxt').textContent = 'وقفنا: ' + e.message;
+    log('ERROR ' + (e.stack || e.message));
+  } finally {
+    $('btnFlash').disabled = false;
+  }
+});
+
+$('btnFace').addEventListener('click', async () => {
+  try { if (!dev || !dev.gatt.connected) await connect(); await queryFace(); } catch(e){ log(e.message); }
+});
+
+$('btnBack').addEventListener('click', async () => {
+  const v = prompt('رقم الواجهة الأصلية (مثلا 1 أو 2):', '1');
+  if (v === null) return;
+  try {
+    if (!dev || !dev.gatt.connected) await connect();
+    await send(0x19, new Uint8Array([Number(v) & 0xFF]));
+    setTimeout(queryFace, 1200);
+  } catch(e){ log(e.message); }
+});
+
+window.addEventListener('load', async () => {
+  loadSettings();
+  updateScrub();
+  try { await document.fonts.ready; } catch(e){}
+  renderPreview();
+  log('جاهز. لو الأرقام ظهرت بشكل غريب في المعاينة، استنى ثانية لحد ما الخطوط تحمّل.');
+});
+
+/* hooks للاختبار */
+
+/* وضع الاختبار: #selftest */
+if (location.hash === '#selftest'){
+  window.addEventListener('load', () => setTimeout(() => {
+    try {
+      const b = buildFace();
+      const errs = validateFace(b.bytes);
+      let bin = '';
+      const CH = 0x8000;
+      for (let i = 0; i < b.bytes.length; i += CH){
+        bin += String.fromCharCode.apply(null, b.bytes.subarray(i, i + CH));
+      }
+      const out = document.createElement('div');
+      out.id = 'selftest-out';
+      out.dataset.size = b.size;
+      out.dataset.crc = crc16(b.bytes);
+      out.dataset.errs = JSON.stringify(errs);
+      out.dataset.blobs = b.blobs.length;
+      out.dataset.elems = b.elements.length;
+      out.dataset.b64 = btoa(bin);
+      /* مطابقة البلوب مع المعاينة: نفس البكسل بالظبط بعد تحويل RGB565 */
+      const g2 = geo();
+      const slot = 2, dig = 3;
+      const el = b.elements[1 + slot];
+      const blob = b.blobs[el.idx + dig];
+      const r = g2.time[slot];
+      const pv = $('preview').getContext('2d').getImageData(0, 0, W*2, H*2).data;
+      let bad = 0, checked = 0;
+      for (let py = 0; py < r.h; py += 4){
+        for (let px = 0; px < r.w; px += 4){
+          const o = (py * r.w + px) * 2;
+          const v = blob[o] | (blob[o+1] << 8);
+          const q = ((((v>>11)&31) << 3) | (((v>>5)&63) << 2) | (v & 31)) ? v : v;
+          const j = (((r.y + py) * 2) * (W*2) + ((r.x + px) * 2)) * 4;
+          const rr = (pv[j] >> 3) << 11, gg = (pv[j+1] >> 2) << 5, bb = pv[j+2] >> 3;
+          if ((rr | gg | bb) !== v) bad++;
+          checked++;
+        }
+      }
+      out.dataset.match = bad + '/' + checked;
+      document.body.appendChild(out);
+      document.title = 'SELFTEST ' + (errs.length ? 'FAIL ' + errs.join('|') : 'OK') + ' size=' + b.size + ' crc=' + crc16(b.bytes) + ' match=' + out.dataset.match;
+    } catch(e){
+      document.title = 'SELFTEST CRASH ' + e.message;
+    }
+  }, 800));
+}
+
+window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
+</script></body></html>
