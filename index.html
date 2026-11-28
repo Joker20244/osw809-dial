@@ -878,7 +878,17 @@ $('binFile').addEventListener('change', async ev => {
   const f = ev.target.files[0];
   if (!f) return;
   try {
-    const buf = new Uint8Array(await f.arrayBuffer());
+    let buf;
+    try {
+      buf = new Uint8Array(await f.arrayBuffer());
+    } catch(_e1){
+      buf = new Uint8Array(await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = () => rej(fr.error || new Error('قراءة الملف فشلت'));
+        fr.readAsArrayBuffer(f);
+      }));
+    }
     const r = inspectBin(buf);
     $('binInfo').textContent = r.msg + (r.info ? ' — ' + r.info : '');
     if (!r.ok){ imported = null; $('btnFlash').disabled = true; log('ملف مرفوض: ' + r.msg); return; }
