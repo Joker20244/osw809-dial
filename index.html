@@ -101,6 +101,17 @@ a{color:var(--accent)}
   </details>
 </section>
 
+<section class="card" id="card-simple">
+  <h2><span class="num">★</span> الرفع الرئيسي (الطريقة الشغالة)</h2>
+  <p class="hint">اتصل بالساعة الأول. بعدين دوس زرار واحد بس، استنى ١٥ ثانية، وبص على الساعة.</p>
+  <button class="primary" id="btnJB" onclick="singleRun('jlBold')">ارفع Joker Bold</button>
+  <button class="primary" id="btnJF" onclick="singleRun('jlFace')">ارفع Joker</button>
+  <label>أو اختار صورتك</label>
+  <input type="file" id="simpleFile" accept="image/*">
+  <canvas id="simplePrev" width="120" height="148" style="display:none;margin:8px auto;border-radius:10px"></canvas>
+  <button class="primary" id="btnJI" onclick="singleRun('jlImage')">ارفع الصورة اللي اخترتها</button>
+</section>
+
 <section class="card" id="card-single">
   <h2><span class="num">★</span> اختبار واحد — متغيّر واحد كل مرة</h2>
   <p class="hint">كل زرار بيعمل حاجة واحدة بس. دوس زرار واحد، استنى، وبص على الساعة. الترتيب من فوق لتحت.</p>
@@ -2436,7 +2447,7 @@ function md5Report(bytes){
 window.md5hex = md5hex;
 
 async function singleRun(kind){
-  const ids = ['btnS8','btnS7','btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
+  const ids = ['btnJB','btnJF','btnJI','btnS8','btnS7','btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
   const btns = ids.map(id => $(id));
   if (btns.some(b => b && b.disabled)) return;
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -2449,6 +2460,14 @@ async function singleRun(kind){
     let bytes, desc, skipLayout = false;
     if (kind === 'bareBE'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية ١٨٧٧٢٠'; }
     else if (kind === 'contJL'){ const JL = { codec:'jl', order:'le', flipY:false, swapRB:false, bgFirst:false }; bytes = buildUBG3(patCanvas('quad'), patCanvas('quad'), JL, avail, 2, 'container'); desc = 'حاوية UBG بصيغة JieLi الحقيقية (٨×٨ + RLE) — صورة رباعية'; }
+    else if (kind === 'jlBold' || kind === 'jlFace' || kind === 'jlImage'){
+      const JL = { codec:'jl', order:'le', flipY:false, swapRB:false, bgFirst:false };
+      let art;
+      if (kind === 'jlImage'){ art = SIMPLE_IMG; if (!art){ sBan('اختار صورة الأول.'); return; } }
+      else art = artCanvas(kind === 'jlBold' ? 'bold' : 'face');
+      bytes = buildUBG3(art, art, JL, avail, 2, 'container');
+      desc = kind === 'jlBold' ? 'Joker Bold بصيغة JieLi' : kind === 'jlFace' ? 'Joker بصيغة JieLi' : 'صورتك بصيغة JieLi';
+    }
     else if (kind === 'contBE2'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 2, 'container'); desc = 'حاوية UBG + خام BE + نوع 2 (أحمر صلب)'; }
     else if (kind === 'cont0'){ bytes = buildUBG3(red(), red(), CT0, avail, 0, 'container'); desc = 'حاوية خام نوع 0'; }
     else if (kind === 'cont2'){ bytes = buildUBG3(red(), red(), CT0, avail, 2, 'container'); desc = 'حاوية خام نوع 2'; }
@@ -2491,6 +2510,28 @@ async function singleRun(kind){
   } catch(e){ sBan('حصل خطأ: ' + e.message); log('خطأ: ' + e.message); }
   finally { btns.forEach(b => { if (b) b.disabled = false; }); }
 }
+
+let SIMPLE_IMG = null;
+(function(){
+  const f = document.getElementById('simpleFile');
+  if (!f) return;
+  f.addEventListener('change', () => {
+    const file = f.files && f.files[0]; if (!file) return;
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement('canvas'); c.width = 240; c.height = 296;
+      const g = c.getContext('2d');
+      const sc = Math.max(240 / im.width, 296 / im.height);
+      const w = im.width * sc, h = im.height * sc;
+      g.drawImage(im, (240 - w) / 2, (296 - h) / 2, w, h);
+      SIMPLE_IMG = c;
+      const pv = document.getElementById('simplePrev'); pv.style.display = 'block';
+      pv.getContext('2d').drawImage(c, 0, 0, 120, 148);
+      URL.revokeObjectURL(im.src);
+    };
+    im.src = URL.createObjectURL(file);
+  });
+})();
 window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
 
 async function cycleFaces(){
@@ -2518,5 +2559,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r38 */
+/* build: r39 */
 </script></body></html>
