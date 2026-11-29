@@ -785,7 +785,13 @@ async function flashSlot(bytes, slot){
   activeSlot = slot;
   try { return await flash(bytes); } finally { activeSlot = keep; }
 }
+let FLASH_BUSY = false;
 async function flash(bytes){
+  if (FLASH_BUSY){ log('⛔ في رفع شغال دلوقتي. مفيش حاجة اتبعتت.'); return false; }
+  FLASH_BUSY = true;
+  try { return await flashInner(bytes); } finally { FLASH_BUSY = false; }
+}
+async function flashInner(bytes){
   /* التطبيق الأصلي ما بيدفّنش: بيبعت الطول الحقيقي وبس */
   CRC_BAD = false;
   const total = bytes.length;
@@ -830,6 +836,7 @@ async function flash(bytes){
         }
       }
     } catch(e){
+      if (activeSlot === 0x74){ log('حصل خطأ: ' + e.message + ' — مفيش إعادة تلقائية. وقفنا.'); throw e; }
       if (e.message === 'retry-small' && attempt < 3){
         log('الساعة مش بتقبل قطع كبيرة، بنجرب قطع 20 بايت');
         await new Promise(res => setTimeout(res, 600));
@@ -2702,9 +2709,12 @@ function storeLoadOne(src, key){
   });
 }
 function storeLoadData(which){ return storeLoadOne(STORE_INFO[which].file, STORE_INFO[which].b64); }
+window.STORE_LOCK = false;
 async function storeSend(which){
   const info = STORE_INFO[which]; const btn = $(info.btn);
   if (btn && btn.disabled) return;
+  if (window.STORE_LOCK || FLASH_BUSY){ log('⛔ في عملية شغالة. استنى تخلص.'); return; }
+  window.STORE_LOCK = true;
   const el = document.getElementById('liteStatus');
   try {
     await storeLoadData(which);
@@ -2733,7 +2743,7 @@ async function storeSend(which){
     await pullLog(800);
     if (el) el.textContent = ok ? 'خلص. بص على الساعة وبعدين دوس انسخ اللوج وابعتهولي' : 'الساعة مقبلتش. دوس انسخ اللوج وابعتهولي';
   } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
-  finally { if (btn) btn.disabled = false; SKIP_APPLY = false; }
+  finally { window.STORE_LOCK = false; if (btn) btn.disabled = false; SKIP_APPLY = false; }
 }
 window.storeSend = storeSend;
 
@@ -2765,6 +2775,8 @@ window.storeStatus = storeStatus;
 async function storeShow(id){
   const el = document.getElementById('liteStatus');
   const btn = $(id === 18757 ? 'liteW1' : 'liteW2'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
+  if (window.STORE_LOCK || FLASH_BUSY){ log('⛔ في عملية شغالة. استنى تخلص.'); if (btn) btn.disabled = false; return; }
+  window.STORE_LOCK = true;
   try {
     log('=== اعرض الوش ' + id + ' (بعد ما نتأكد إنه في القائمة)');
     queue = []; await send(0xB4, new Uint8Array([0x12]));
@@ -2782,7 +2794,7 @@ async function storeShow(id){
     await pullLog(1200);
     if (el) el.textContent = 'خلص. بص على الساعة وبعدين دوس انسخ اللوج';
   } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
-  finally { if (btn) btn.disabled = false; }
+  finally { window.STORE_LOCK = false; if (btn) btn.disabled = false; }
 }
 window.storeShow = storeShow;
 (function(){
