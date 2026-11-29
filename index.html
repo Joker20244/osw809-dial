@@ -1275,6 +1275,17 @@ async function uploadThumbFirst(){
   await new Promise(r => setTimeout(r, 800));
   await showFace(0x04);
 }
+async function listenAll(){
+  log('=== بنستمع لكل اللي الساعة بتبعته لمدة 20 ثانية');
+  queue = []; waiters = [];
+  const end = Date.now() + 20000;
+  let n = 0;
+  while (Date.now() < end){
+    try { const p = await next(end - Date.now()); log('<- ' + hex(p)); n++; }
+    catch(e){ break; }
+  }
+  log('خلصنا الاستماع، عدد الرسايل: ' + n);
+}
 async function registerPhoto(){
   const ID = [0x2A, 0x2A, 0x2A, 0x2A];
   log('=== محاولة أ: B4 11 <id> 01 قبل الرفع');
@@ -1523,6 +1534,7 @@ $('btnPhotoFace').addEventListener('click', async () => {
   mk('ارفع الخلفية بالمقاس الصح + اعرض وش ٤', uploadFullPhoto);
   mk('اعرض صورتي (يدور على صور الساعة)', scanPhotos);
   mk('سجّل الصورة في الساعة (تجربة أ/ب)', registerPhoto);
+  mk('استمع ٢٠ ثانية (بيسجل كل رسالة من الساعة)', listenAll);
   mk('ارفع بالترتيب المعكوس (مصغرة الأول)', uploadThumbFirst);
   mk('الصورة رقم ٣', async function(){ await setPhotoSel(0x00, 0x03); });
   mk('اقرأ معلومات الوش (قراءة فقط)', readFaceInfo);
