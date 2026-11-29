@@ -1608,7 +1608,7 @@ async function readAvail(){
     try {
       const p = await next(end - Date.now());
       if (p && p[4] === 0xB4 && p[5] === 0x26 && p[6] === 0x02 && p.length >= 12){
-        const size = ((p[7] << 24) | (p[8] << 16) | (p[9] << 8) | p[10]) >>> 0;
+        const size = (p[7] | (p[8] << 8) | (p[9] << 16) | (p[10] << 24)) >>> 0;
         log('ميزانية الساعة: ' + size + ' بايت، أقصى عدد صور ' + p[11] + '، عندك ' + p[12]);
         return { size: size, max: p[11], count: p[12] };
       }
