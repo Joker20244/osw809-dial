@@ -188,6 +188,8 @@ a{color:var(--accent)}
     <button id="btnPhotoBold" class="ready">صورة 0x6E: خلفية Joker Bold</button>
     <button id="btnPhotoFace" class="ready">صورة 0x6E: خلفية Joker</button>
     <button class="primary" id="btnExact">ارفع الوش بحجم الساعة بالظبط (١٨٧٧٢٠)</button>
+    <button id="btnProbe" class="ready">اسأل الساعة عن قناة الوشوش (قراءة فقط)</button>
+    <button id="btnProbe74" class="ready">جرّب قناة 0x74 بطول صفر</button>
     <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
     <button id="btnPhotoTrials" class="ready">جرّب نسخ وش الصورة (٤ محاولات)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
@@ -1512,6 +1514,61 @@ $('btnExact').addEventListener('click', async () => {
   $('btnExact').disabled = true;
   try { await exactUpload(); } catch(e){ log('خطأ: ' + e.message); }
   $('btnExact').disabled = false;
+});
+
+/* ===== r=16: فحص قنوات الوشوش (أسئلة فقط، مفيش كتابة) ===== */
+const PROBES = [
+  { name: 'B4 26 00 (نسخة البروتوكول)', op: 0xB4, p: [0x26, 0x00] },
+  { name: 'B4 10 (الوش الحالي)', op: 0xB4, p: [0x10] },
+  { name: 'B4 12 (قائمة الوشوش)', op: 0xB4, p: [0x12] },
+  { name: 'B4 07', op: 0xB4, p: [0x07] },
+  { name: 'BB 02 03 12', op: 0xBB, p: [0x02, 0x03, 0x12] },
+  { name: 'BB 02 03 14', op: 0xBB, p: [0x02, 0x03, 0x14] },
+  { name: 'BB 02 03 11', op: 0xBB, p: [0x02, 0x03, 0x11] },
+  { name: 'BB 02 03 15', op: 0xBB, p: [0x02, 0x03, 0x15] },
+  { name: 'BB 02 03 18', op: 0xBB, p: [0x02, 0x03, 0x18] },
+  { name: 'BB 02 03 02', op: 0xBB, p: [0x02, 0x03, 0x02] },
+  { name: '6F 00 (الخلفية)', op: 0x6F, p: [0x00] }
+];
+async function probeAll(){
+  for (const t of PROBES){
+    queue = []; waiters = [];
+    log('--- ' + t.name);
+    try { await send(t.op, new Uint8Array(t.p)); } catch(e){ log('فشل الإرسال: ' + e.message); continue; }
+    const end = Date.now() + 1800;
+    let got = 0;
+    while (Date.now() < end){
+      try { const p = await next(end - Date.now()); log('<- ' + hex(p)); got++; }
+      catch(e){ break; }
+    }
+    if (!got) log('مفيش رد');
+    await new Promise(r => setTimeout(r, 350));
+  }
+  log('خلصنا الفحص — ابعتلي السجل');
+  $('flashTxt').textContent = 'خلصنا الفحص. دوس "انسخ السجل" وابعتهولي.';
+}
+$('btnProbe').addEventListener('click', async () => {
+  $('btnProbe').disabled = true;
+  try { await probeAll(); } catch(e){ log('خطأ: ' + e.message); }
+  $('btnProbe').disabled = false;
+});
+async function probe74(){
+  queue = []; waiters = [];
+  log('--- 0x74 بطول صفر (74 00 00 00 00)');
+  await send(0x74, new Uint8Array([0, 0, 0, 0]));
+  const end = Date.now() + 2500;
+  let got = 0;
+  while (Date.now() < end){
+    try { const p = await next(end - Date.now()); log('<- ' + hex(p)); got++; }
+    catch(e){ break; }
+  }
+  if (!got) log('مفيش رد');
+  log('خلصنا فحص 0x74');
+}
+$('btnProbe74').addEventListener('click', async () => {
+  $('btnProbe74').disabled = true;
+  try { await probe74(); } catch(e){ log('خطأ: ' + e.message); }
+  $('btnProbe74').disabled = false;
 });
 (function(){
   const wrap = document.createElement('div');
