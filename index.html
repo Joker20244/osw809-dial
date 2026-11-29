@@ -111,6 +111,7 @@ a{color:var(--accent)}
   <button class="primary" id="btnS4" onclick="singleRun('contBg0')">٥ حاوية + الخلفية الأول + نوع 0</button>
   <button class="primary" id="btnS5" onclick="singleRun('bareNoLayout')">٦ خام بدون حاوية، ومن غير ما نبعت التخطيط خالص</button>
   <button class="primary" id="btnS6" onclick="singleRun('rlepad')">٧ ضغط RLE بحجم ١٨٧٧٢٠ بالظبط (حشو متساوي)</button>
+  <button class="primary" id="btnS7" onclick="singleRun('contBE2')">٩ حاوية UBG + أحمر صلب BE + نوع 2 (الأهم)</button>
   <button class="primary" id="btnCycle" onclick="cycleFaces()">٨ لف على الأوشوش ١-٦ (بعد أي رفعة)</button>
   <div id="diagBanner4" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز</div>
   <p class="hint">الزرار ١ مش بيرفع حاجة، بيقرا بس. لو زرار رجع بسرعة من غير أي حاجة، يبقى الساعة رفضت الحجم — ده هيبان في السجل.</p>
@@ -2390,7 +2391,7 @@ function md5Report(bytes){
 window.md5hex = md5hex;
 
 async function singleRun(kind){
-  const ids = ['btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
+  const ids = ['btnS7','btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
   const btns = ids.map(id => $(id));
   if (btns.some(b => b && b.disabled)) return;
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -2402,6 +2403,7 @@ async function singleRun(kind){
     const CTB = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true };
     let bytes, desc, skipLayout = false;
     if (kind === 'bareBE'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية ١٨٧٧٢٠'; }
+    else if (kind === 'contBE2'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 2, 'container'); desc = 'حاوية UBG + خام BE + نوع 2 (أحمر صلب)'; }
     else if (kind === 'cont0'){ bytes = buildUBG3(red(), red(), CT0, avail, 0, 'container'); desc = 'حاوية خام نوع 0'; }
     else if (kind === 'cont2'){ bytes = buildUBG3(red(), red(), CT0, avail, 2, 'container'); desc = 'حاوية خام نوع 2'; }
     else if (kind === 'contBg0'){ bytes = buildUBG3(red(), red(), CTB, avail, 0, 'container'); desc = 'حاوية خام الخلفية الأول نوع 0'; }
@@ -2470,5 +2472,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r36 */
+/* build: r37 */
 </script></body></html>
