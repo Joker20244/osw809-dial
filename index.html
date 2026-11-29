@@ -103,15 +103,17 @@ a{color:var(--accent)}
 
 <section class="card" id="card-single">
   <h2><span class="num">★</span> اختبار واحد — متغيّر واحد كل مرة</h2>
-  <p class="hint">كل زرار بيعمل رفعة واحدة بس، وبعدها يقرا من الساعة ويوري النتيجة في السجل. دوس زرار واحد، استنى، وبص على الساعة.</p>
-  <button class="primary" id="btnInfo" onclick="dumpFaceInfo()">اقرأ معلومات الوش من الساعة (قراءة فقط)</button>
-  <button class="primary" id="btnS1" onclick="singleRun('rawBE0')">١ رفعة واحدة: أحمر خام BE — نوع 0</button>
-  <button class="primary" id="btnS2" onclick="singleRun('rawBE2')">٢ رفعة واحدة: أحمر خام BE — نوع 2</button>
-  <button class="primary" id="btnS3" onclick="singleRun('rawLE0')">٣ رفعة واحدة: أحمر خام LE — نوع 0</button>
-  <button class="primary" id="btnS4" onclick="singleRun('rlepad')">٤ رفعة واحدة: RLE مصفّر لحد ١٨٧٧٢٠</button>
-  <button class="primary" id="btnS5" onclick="singleRun('containerBg')">٥ رفعة واحدة: حاوية كاملة والخلفية الأول</button>
+  <p class="hint">كل زرار بيعمل حاجة واحدة بس. دوس زرار واحد، استنى، وبص على الساعة. الترتيب من فوق لتحت.</p>
+  <button class="primary" id="btnInfo" onclick="dumpFaceInfo()">١ اقرأ معلومات الوش من الساعة (قراءة فقط)</button>
+  <button class="primary" id="btnS1" onclick="singleRun('bareBE')">٢ رفعة واحدة: خام BE بدون حاوية — ١٨٧٧٢٠</button>
+  <button class="primary" id="btnS2" onclick="singleRun('cont0')">٣ حاوية + خام + نوع الضغط 0</button>
+  <button class="primary" id="btnS3" onclick="singleRun('cont2')">٤ حاوية + خام + نوع الضغط 2</button>
+  <button class="primary" id="btnS4" onclick="singleRun('contBg0')">٥ حاوية + الخلفية الأول + نوع 0</button>
+  <button class="primary" id="btnS5" onclick="singleRun('bareNoLayout')">٦ خام بدون حاوية، ومن غير ما نبعت التخطيط خالص</button>
+  <button class="primary" id="btnS6" onclick="singleRun('rlepad')">٧ ضغط RLE بحجم ١٨٧٧٢٠ بالظبط (حشو متساوي)</button>
+  <button class="primary" id="btnCycle" onclick="cycleFaces()">٨ لف على الأوشوش ١-٦ (بعد أي رفعة)</button>
   <div id="diagBanner4" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز</div>
-  <p class="hint">لو زرار رجع بسرعة من غير أي حاجة، يبقى الساعة رفضت الحجم — ده هيبان في السجل.</p>
+  <p class="hint">الزرار ١ مش بيرفع حاجة، بيقرا بس. لو زرار رجع بسرعة من غير أي حاجة، يبقى الساعة رفضت الحجم — ده هيبان في السجل.</p>
 </section>
 
 <section class="card" id="card-diag">
@@ -2188,7 +2190,7 @@ window.runDiag = runDiag; window.runDiag2 = runDiag2;
 /* ===== r=28: أشكال الحاوية ===== */
 function buildUBG3(bgCv, thCv, opt, avail, b1, frame){
   avail = avail || AVAIL_DEFAULT;
-  const th = (frame === 'bare' || frame === 'bare-bg') ? THUMB_H : (frame === 'nohdr') ? 150 : maxThumbH(avail);
+  const th = (frame === 'bare' || frame === 'bare-bg') ? THUMB_H : (frame === 'nohdr') ? THUMB_H : maxThumbH(avail);
   const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
   thc.getContext('2d').drawImage(thCv, 0, 0, THUMB_W, th);
   const thumbBytes = encodeImg(thc, opt), bgBytes = encodeImg(bgCv, opt);
@@ -2299,31 +2301,108 @@ async function dumpFaceInfo(){
     sBan('خلصت القراءة — السطور اللي فوق في السجل فيها كل اللي الساعة قالته.');
   } catch(e){ sBan('حصل خطأ: ' + e.message); log('خطأ: ' + e.message); }
 }
+function buildPadded(opt, b1, total){
+  /* حاوية كلها بحجم total بالظبط: طول كل مقطع في الوصف = الطول الحقيقي بعد الحشو، والـ CRC على الكل */
+  const bgBytes = px565(patCanvas('red'), opt);
+  const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = THUMB_H;
+  thc.getContext('2d').drawImage(patCanvas('red'), 0, 0, THUMB_W, THUMB_H);
+  const thRaw = px565(thc, opt);
+  const room = total - 258 - 16;
+  const bgLen = room - thRaw.length;
+  const mk = (data, len) => {
+    const blk = new Uint8Array(8 + len);
+    blk[0] = 0x05; blk[1] = b1; blk[2] = 0; blk[3] = 0;
+    blk.set(u32le(len), 4);
+    blk.set(data, 8);
+    blk.fill(0xFF, 8 + data.length);
+    return blk;
+  };
+  const sT = mk(thRaw, thRaw.length), sB = mk(bgBytes, bgLen);
+  const content = new Uint8Array(sT.length + sB.length);
+  content.set(sT, 0); content.set(sB, sT.length);
+  const out = new Uint8Array(total);
+  const magic = 'UBG CODE';
+  for (let i = 0; i < 8; i++) out[i] = magic.charCodeAt(i);
+  out.set(u32le(content.length + 244), 8);
+  const id = Math.floor(Date.now() / 1000) & 0x7FFFFFFF;
+  const d = new Uint8Array(244); d[0] = 1; d.set(u32le(id), 8); d.set(u32le(sT.length), 12);
+  out.set(d, 12);
+  out.set(content, 256);
+  const c = crc16Range(out, 12, total - 2);
+  out[total - 2] = c & 0xFF; out[total - 1] = (c >> 8) & 0xFF;
+  log('  حاوية محشوّة: ' + total + ' بايت (مصغرة ' + (8 + thRaw.length) + '، خلفية ' + (8 + bgLen) + ')');
+  return out;
+}
+
+/* ===== r=34: MD5 عشان نقارن اللي بعتناه باللي الساعة خزنته ===== */
+function md5hex(u8){
+  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,
+             5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+             4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,
+             6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+  const len = u8.length;
+  const n = ((((len + 8) >> 6) + 1) << 6);
+  const m = new Uint8Array(n);
+  m.set(u8); m[len] = 0x80;
+  const dv = new DataView(m.buffer);
+  const bitsLo = (len * 8) >>> 0, bitsHi = Math.floor(len / 536870912);
+  dv.setUint32(n - 8, bitsLo, true); dv.setUint32(n - 4, bitsHi, true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const rot = (x, c) => ((x << c) | (x >>> (32 - c))) >>> 0;
+  for (let off = 0; off < n; off += 64){
+    const w = new Uint32Array(16);
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, true);
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++){
+      let F, g;
+      if (i < 16){ F = (B & C) | (~B & D); g = i; }
+      else if (i < 32){ F = (D & B) | (~D & C); g = (5 * i + 1) & 15; }
+      else if (i < 48){ F = B ^ C ^ D; g = (3 * i + 5) & 15; }
+      else { F = C ^ (B | ~D); g = (7 * i) & 15; }
+      F = (F + A + K[i] + w[g]) >>> 0;
+      A = D; D = C; C = B;
+      B = (B + rot(F, S[i])) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const out = new Uint8Array(16);
+  const ov = new DataView(out.buffer);
+  ov.setUint32(0, a0, true); ov.setUint32(4, b0, true); ov.setUint32(8, c0, true); ov.setUint32(12, d0, true);
+  return Array.from(out).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function md5Report(bytes){
+  log('MD5 بتاع اللي بعتناه: الكل ' + md5hex(bytes));
+  if (bytes.length === 187720){
+    log('  أول ١٤٢٠٨٠: ' + md5hex(bytes.subarray(0, 142080)) + ' — آخر ٤٥٦٤٠: ' + md5hex(bytes.subarray(142080)));
+    log('  أول ٤٥٦٤٠: ' + md5hex(bytes.subarray(0, 45640)) + ' — آخر ١٤٢٠٨٠: ' + md5hex(bytes.subarray(45640)));
+  }
+  log('مرجع برعي للخام الأحمر BE ١٨٧٧٢٠: الكل d0a68e4ca4662a279d2413e7a99688ca، أول ١٤٢٠٨٠: 864220baebfff6683af048dc3ebd742b، آخر ٤٥٦٤٠: 57bb2d7e9d7994667a910c256e06e022');
+}
+window.md5hex = md5hex;
+
 async function singleRun(kind){
-  const btns = ['btnS1','btnS2','btnS3','btnS4','btnS5'].map(id => $(id));
+  const ids = ['btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
+  const btns = ids.map(id => $(id));
   if (btns.some(b => b && b.disabled)) return;
   btns.forEach(b => { if (b) b.disabled = true; });
   try {
     const av = await readAvail();
     const avail = av ? av.size : AVAIL_DEFAULT;
     const red = () => patCanvas('red');
-    let bytes, desc;
-    if (kind === 'rawBE0'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية، ١٨٧٧٢٠'; }
-    else if (kind === 'rawBE2'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 2, 'bare'); desc = 'خام BE بدون حاوية، ١٨٧٧٢٠'; }
-    else if (kind === 'rawLE0'){ bytes = buildUBG3(red(), red(), RAWLE, avail, 0, 'bare'); desc = 'خام LE بدون حاوية، ١٨٧٧٢٠'; }
-    else if (kind === 'containerBg'){
-      const o = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true };
-      bytes = buildUBG3(red(), red(), o, avail, 2, 'container'); desc = 'حاوية كاملة، الخلفية الأول';
-    }
-    else {
-      const c = buildUBG3(red(), red(), RLEB, avail, 2, 'container');
-      bytes = new Uint8Array(AVAIL_DEFAULT);
-      bytes.set(c, 0);
-      bytes.fill(0xFF, c.length);
-      desc = 'حاوية RLE مصفّرة لحد ١٨٧٧٢٠';
-    }
+    const CT0 = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:false };
+    const CTB = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true };
+    let bytes, desc, skipLayout = false;
+    if (kind === 'bareBE'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية ١٨٧٧٢٠'; }
+    else if (kind === 'cont0'){ bytes = buildUBG3(red(), red(), CT0, avail, 0, 'container'); desc = 'حاوية خام نوع 0'; }
+    else if (kind === 'cont2'){ bytes = buildUBG3(red(), red(), CT0, avail, 2, 'container'); desc = 'حاوية خام نوع 2'; }
+    else if (kind === 'contBg0'){ bytes = buildUBG3(red(), red(), CTB, avail, 0, 'container'); desc = 'حاوية خام الخلفية الأول نوع 0'; }
+    else if (kind === 'bareNoLayout'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية ومن غير تخطيط'; skipLayout = true; }
+    else { bytes = buildPadded(RAWBE, 2, AVAIL_DEFAULT); desc = 'حاوية محشوّة ١٨٧٧٢٠ نوع 2'; }
     sBan('بنرفع: ' + desc);
     log('=== رفعة واحدة: ' + kind + ' — ' + desc + ' (' + bytes.length + ' بايت)');
+    try { md5Report(bytes); } catch(e){ log('MD5 فشل: ' + e.message); }
     pktsServed = 0; lastCrc = -1;
     const keep = PACE_MS;
     PACE_MS = 14; SKIP_APPLY = true;
@@ -2334,9 +2413,11 @@ async function singleRun(kind){
     await new Promise(r => setTimeout(r, 1000));
     await send(0xB4, new Uint8Array([0x1D, 0x01])); log('بعتنا B4 1D 01');
     await new Promise(r => setTimeout(r, 800));
-    await send(0xB4, new Uint8Array(LAYOUT)); log('بعتنا التخطيط تاني بعد الرفع');
-    await new Promise(r => setTimeout(r, 800));
-    await send(0x29); log('بعتنا 0x29 (تثبيت النقل)');
+    if (!skipLayout){
+      await send(0xB4, new Uint8Array(LAYOUT)); log('بعتنا التخطيط B4 26 03');
+      await new Promise(r => setTimeout(r, 800));
+    } else { log('قافلين التخطيط في الرفعة دي — مش بنبعته خالص'); }
+    await send(0x29); log('بعتنا 0x29');
     await new Promise(r => setTimeout(r, 700));
     await send(0x19, new Uint8Array([0x04])); log('بعتنا اعرض وش 4');
     sBan('اترفع. بص على الساعة ٣ ثواني، وبعدها بنقرا منها.');
@@ -2351,8 +2432,30 @@ async function singleRun(kind){
 }
 window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
 
+async function cycleFaces(){
+  const btn = $('btnCycle');
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    for (let i = 1; i <= 6; i++){
+      log('=== اعرض وش ' + i);
+      try { await send(0x19, new Uint8Array([i])); } catch(e){ log('خطأ: ' + e.message); break; }
+      await new Promise(r => setTimeout(r, 700));
+      try { await send(0x29); } catch(e){}
+      await new Promise(r => setTimeout(r, 600));
+      await pullLog(900);
+      sBan('دلوقتي على وش ' + i + ' من ٦ — بص على الساعة');
+      await new Promise(r => setTimeout(r, 3000));
+    }
+    sBan('خلصنا اللف على الأوشوش — قولّي رقم الوش اللي ظهرت فيه الصورة.');
+  } catch(e){ sBan('حصل خطأ: ' + e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+window.cycleFaces = cycleFaces;
+
+
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r31 */
+/* build: r34 */
 </script></body></html>
