@@ -101,6 +101,19 @@ a{color:var(--accent)}
   </details>
 </section>
 
+<section class="card" id="card-single">
+  <h2><span class="num">★</span> اختبار واحد — متغيّر واحد كل مرة</h2>
+  <p class="hint">كل زرار بيعمل رفعة واحدة بس، وبعدها يقرا من الساعة ويوري النتيجة في السجل. دوس زرار واحد، استنى، وبص على الساعة.</p>
+  <button class="primary" id="btnInfo" onclick="dumpFaceInfo()">اقرأ معلومات الوش من الساعة (قراءة فقط)</button>
+  <button class="primary" id="btnS1" onclick="singleRun('rawBE0')">١ رفعة واحدة: أحمر خام BE — نوع 0</button>
+  <button class="primary" id="btnS2" onclick="singleRun('rawBE2')">٢ رفعة واحدة: أحمر خام BE — نوع 2</button>
+  <button class="primary" id="btnS3" onclick="singleRun('rawLE0')">٣ رفعة واحدة: أحمر خام LE — نوع 0</button>
+  <button class="primary" id="btnS4" onclick="singleRun('rlepad')">٤ رفعة واحدة: RLE مصفّر لحد ١٨٧٧٢٠</button>
+  <button class="primary" id="btnS5" onclick="singleRun('containerBg')">٥ رفعة واحدة: حاوية كاملة والخلفية الأول</button>
+  <div id="diagBanner4" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز</div>
+  <p class="hint">لو زرار رجع بسرعة من غير أي حاجة، يبقى الساعة رفضت الحجم — ده هيبان في السجل.</p>
+</section>
+
 <section class="card" id="card-diag">
   <h2><span class="num">★</span> اختبار الألوان (تشخيص)</h2>
   <p class="hint">دوس الزرار مرة واحدة وبص على الساعة. الصفحة هتغيّر الصورة ٨ مرات لوحدها، وكل مرة هتقولك في الشريط تحت اسم الاختبار.</p>
@@ -536,6 +549,7 @@ const SLOT_GALLERY = 0x74, APPLY_GALLERY = 0x0d;
 let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244, packet = 244, writeSize = 244;
 let waiters = [], queue = [], seenFace = null, PACE_MS = 8;
 let pktsServed = 0, lastCrc = -1;
+let SKIP_APPLY = false;
 
 function log(msg){
   const el = $('log');
@@ -758,7 +772,7 @@ async function flash(bytes){
             $('flashTxt').textContent = 'اترفع، بس الـ CRC مش متطابق — بص على الساعة.';
           }
           await new Promise(res => setTimeout(res, 1200));
-          await send(0x19, new Uint8Array([APPLY_GALLERY]));
+          if (!SKIP_APPLY) await send(0x19, new Uint8Array([APPLY_GALLERY]));
           $('prog').style.width = '100%';
           if (ok) $('flashTxt').textContent = 'اترفع! الساعة المفروض تعرضه دلوقتي.';
           log(ok ? 'تم الرفع بنجاح' : 'تم الرفع (مع تحذير CRC)');
@@ -2212,8 +2226,8 @@ function buildUBG3(bgCv, thCv, opt, avail, b1, frame){
   return out;
 }
 const DIAG3_STEPS = [
-  ['خام بدون حاوية — خلفية ثم مصغرة', 'quad', 'yellow', RAWLE, 2, 'bare'],
-  ['خام بدون حاوية — مصغرة ثم خلفية', 'quad', 'yellow', RAWLE, 2, 'bare-bg'],
+  ['خام بدون حاوية — مصغرة ثم خلفية (١٨٧٧٢٠)', 'quad', 'yellow', RAWLE, 2, 'bare'],
+  ['خام بدون حاوية — خلفية ثم مصغرة (١٨٧٧٢٠)', 'quad', 'yellow', RAWLE, 2, 'bare-bg'],
   ['حاوية كاملة — زي النسخة اللي قبلها', 'quad', 'yellow', RAWLE, 2, 'container'],
   ['حاوية بدون رأس المقطع', 'quad', 'yellow', RAWLE, 2, 'nohdr'],
   ['حاوية بطول مقطع big-endian', 'quad', 'yellow', RAWLE, 2, 'lenbe'],
@@ -2257,7 +2271,88 @@ async function runDiag3(){
 }
 window.runDiag3 = runDiag3;
 
+/* ===== r=30: رفعة واحدة لكل تجربة + قراءة رجوع ===== */
+async function pullLog(ms){
+  const end = Date.now() + ms;
+  for(;;){
+    const left = end - Date.now();
+    if (left <= 0) break;
+    let p;
+    try { p = await next(left); } catch(e){ break; }
+    if (p) log('<- ' + hex(p));
+  }
+}
+function sBan(t){ const b = $('diagBanner4'); if (b) b.textContent = t; }
+async function dumpFaceInfo(){
+  sBan('بنقرا من الساعة...');
+  try {
+    queue = []; waiters = [];
+    await send(0xB4, new Uint8Array([0x26, 0x01]));
+    await new Promise(r => setTimeout(r, 900));
+    await pullLog(1500);
+    await send(0xB4, new Uint8Array([0x26, 0x02]));
+    await new Promise(r => setTimeout(r, 900));
+    await pullLog(1500);
+    await send(0x29);
+    await new Promise(r => setTimeout(r, 600));
+    await pullLog(1200);
+    sBan('خلصت القراءة — السطور اللي فوق في السجل فيها كل اللي الساعة قالته.');
+  } catch(e){ sBan('حصل خطأ: ' + e.message); log('خطأ: ' + e.message); }
+}
+async function singleRun(kind){
+  const btns = ['btnS1','btnS2','btnS3','btnS4','btnS5'].map(id => $(id));
+  if (btns.some(b => b && b.disabled)) return;
+  btns.forEach(b => { if (b) b.disabled = true; });
+  try {
+    const av = await readAvail();
+    const avail = av ? av.size : AVAIL_DEFAULT;
+    const red = () => patCanvas('red');
+    let bytes, desc;
+    if (kind === 'rawBE0'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية، ١٨٧٧٢٠'; }
+    else if (kind === 'rawBE2'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 2, 'bare'); desc = 'خام BE بدون حاوية، ١٨٧٧٢٠'; }
+    else if (kind === 'rawLE0'){ bytes = buildUBG3(red(), red(), RAWLE, avail, 0, 'bare'); desc = 'خام LE بدون حاوية، ١٨٧٧٢٠'; }
+    else if (kind === 'containerBg'){
+      const o = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true };
+      bytes = buildUBG3(red(), red(), o, avail, 2, 'container'); desc = 'حاوية كاملة، الخلفية الأول';
+    }
+    else {
+      const c = buildUBG3(red(), red(), RLEB, avail, 2, 'container');
+      bytes = new Uint8Array(AVAIL_DEFAULT);
+      bytes.set(c, 0);
+      bytes.fill(0xFF, c.length);
+      desc = 'حاوية RLE مصفّرة لحد ١٨٧٧٢٠';
+    }
+    sBan('بنرفع: ' + desc);
+    log('=== رفعة واحدة: ' + kind + ' — ' + desc + ' (' + bytes.length + ' بايت)');
+    pktsServed = 0; lastCrc = -1;
+    const keep = PACE_MS;
+    PACE_MS = 14; SKIP_APPLY = true;
+    try { await flashSlot(bytes, 0x6E); } catch(e){ log('فشل الرفع: ' + e.message); }
+    PACE_MS = keep; SKIP_APPLY = false;
+    log('قطع اتردت: ' + pktsServed + ' — CRC الساعة 0x' + (lastCrc >= 0 ? lastCrc.toString(16) : '—'));
+    if (pktsServed === 0){ sBan('الساعة رفضت الحجم ده من غير ما تاخده.'); return; }
+    await new Promise(r => setTimeout(r, 1000));
+    await send(0xB4, new Uint8Array([0x1D, 0x01])); log('بعتنا B4 1D 01');
+    await new Promise(r => setTimeout(r, 800));
+    await send(0xB4, new Uint8Array(LAYOUT)); log('بعتنا التخطيط تاني بعد الرفع');
+    await new Promise(r => setTimeout(r, 800));
+    await send(0x29); log('بعتنا 0x29 (تثبيت النقل)');
+    await new Promise(r => setTimeout(r, 700));
+    await send(0x19, new Uint8Array([0x04])); log('بعتنا اعرض وش 4');
+    sBan('اترفع. بص على الساعة ٣ ثواني، وبعدها بنقرا منها.');
+    await new Promise(r => setTimeout(r, 3000));
+    await pullLog(1200);
+    await send(0xB4, new Uint8Array([0x26, 0x01])); log('قراءة رجوع: B4 26 01');
+    await new Promise(r => setTimeout(r, 900));
+    await pullLog(1500);
+    sBan('خلصت الرفعة. الساعة عملت ايه؟');
+  } catch(e){ sBan('حصل خطأ: ' + e.message); log('خطأ: ' + e.message); }
+  finally { btns.forEach(b => { if (b) b.disabled = false; }); }
+}
+window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
+
+
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r29 */
+/* build: r31 */
 </script></body></html>
