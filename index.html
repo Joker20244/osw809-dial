@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>خلفية ساعة أوريمو r51</title>
+<title>خلفية ساعة أوريمو r52</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@400;700;900&family=Amiri&family=Tajawal:wght@400;700&family=Almarai:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&display=swap" rel="stylesheet">
@@ -94,7 +94,7 @@ a{color:var(--accent)}
   <button id="liteW1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(18757)">اعرض الوش الرسمي (بعد اختبار ٣)</button>
   <button id="liteS4" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('c2')">اختبار ٤: ابعت وش جوكر MoYoung (٩٧٬١١٩ بايت)</button>
   <button id="liteW2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(9999)">اعرض وش جوكر (بعد اختبار ٤)</button>
-  <div style="text-align:center;font-size:14px;opacity:.7">نسخة r51</div>
+  <div style="text-align:center;font-size:14px;opacity:.7">نسخة r52</div>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -742,6 +742,7 @@ async function queryFace(){
   return null;
 }
 
+let lastServedIdx = -1, lastServedAt = 0;
 async function writeChunks(bytes, total){
   for (;;){
     const p = await next(20000);
@@ -755,6 +756,8 @@ async function writeChunks(bytes, total){
     if (op !== activeSlot) continue;
     if (p[3] === 0x07){
       const idx = (p[5] << 8) | p[6];
+      if (idx === lastServedIdx && Date.now() - lastServedAt < 4000){ log('تجاهل طلب مكرر للقطعة ' + idx + ' (متبعتة من أقل من ٤ ثواني)'); continue; }
+      lastServedIdx = idx;
       const start = idx * packet, stop = Math.min(start + packet, bytes.length);
       if (start >= bytes.length) throw new Error('الساعة طلبت قطعة بعد آخر الملف');
       for (let off = start; off < stop; off += writeSize){
@@ -767,6 +770,7 @@ async function writeChunks(bytes, total){
         if (writeSize > 20) await new Promise(r => setTimeout(r, PACE_MS));
       }
       if (PACE_MS > 8) await new Promise(r => setTimeout(r, 30));
+      lastServedAt = Date.now();
       pktsServed++;
       $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
       return { done: false, stop };
@@ -793,6 +797,7 @@ async function flash(bytes){
   try { return await flashInner(bytes); } finally { FLASH_BUSY = false; }
 }
 async function flashInner(bytes){
+  lastServedIdx = -1; lastServedAt = 0;
   /* التطبيق الأصلي ما بيدفّنش: بيبعت الطول الحقيقي وبس */
   CRC_BAD = false;
   const total = bytes.length;
@@ -2724,7 +2729,7 @@ async function storeSend(which){
     if (bytes.length !== info.len || bytes[0] !== info.hdr){ log('⛔ الملف مش مظبوط (' + bytes.length + ' بايت). مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الملف غلط. مفيش حاجة اتبعتت'; return; }
     if (!confirm('هتبعت ' + info.name + ' للساعة. لو حصلت مشكلة الساعة ترجع بالأمر ١٩ من التطبيق. تكمل؟')) return;
     if (btn) btn.disabled = true;
-    log('[نسخة r51] === اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
+    log('[نسخة r52] === اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
     if (el) el.textContent = 'بترفع... استنى ومتلمسش حاجة';
     pktsServed = 0; lastCrc = -1; CRC_BAD = false;
     let faceBefore = null; try { faceBefore = await queryFace(); log('الوش الحالي قبل الرفع (0x29): ' + faceBefore); } catch(e){}
@@ -2734,7 +2739,7 @@ async function storeSend(which){
     PACE_MS = keep; SKIP_APPLY = false;
     if (CRC_BAD){ if (el) el.textContent = '⛔ الملف وصل تالف واتلغى. دوس انسخ اللوج وابعتهولي'; return; }
     log('قطع اتردت: ' + pktsServed + ' — CRC الساعة 0x' + (lastCrc >= 0 ? lastCrc.toString(16) : '—'));
-    log('r51: بنسمع بس ١٥ ثانية من غير ما نبعت حاجة (استنى رد التثبيت B4 02)');
+    log('r52: بنسمع بس ١٥ ثانية من غير ما نبعت حاجة (استنى رد التثبيت B4 02)');
     { const end = Date.now() + 15000; let n = 0; while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } n++; if (p && p.length >= 6 && p[4] === 0xB4 && p[5] === 0x02) log('رد التثبيت B4 02: ' + hex(p) + (p[6] === 0 ? ' (نجاح)' : ' (كود ' + p[6] + ')')); } log('سمعنا ' + n + ' رسالة'); }
     await pullLog(800);
     if (el) el.textContent = ok ? 'خلص. بص على الساعة وبعدين دوس انسخ اللوج وابعتهولي' : 'الساعة مقبلتش. دوس انسخ اللوج وابعتهولي';
