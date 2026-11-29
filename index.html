@@ -187,6 +187,7 @@ a{color:var(--accent)}
     <button class="ready" data-kind="test">وش فاضي للاختبار (أصغر ملف)</button>
     <button id="btnPhotoBold" class="ready">صورة 0x6E: خلفية Joker Bold</button>
     <button id="btnPhotoFace" class="ready">صورة 0x6E: خلفية Joker</button>
+    <button class="primary" id="btnExact">ارفع الوش بحجم الساعة بالظبط (١٨٧٧٢٠)</button>
     <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
     <button id="btnPhotoTrials" class="ready">جرّب نسخ وش الصورة (٤ محاولات)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
@@ -507,7 +508,7 @@ function validateFace(bytes){
 const SVC = 0xfeea, CH_CMD = 0xfee2, CH_FILE = 0xfee6, CH_NOTI = 0xfee3;
 const SLOT_GALLERY = 0x74, APPLY_GALLERY = 0x0d;
 let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244, packet = 244, writeSize = 244;
-let waiters = [], queue = [], seenFace = null;
+let waiters = [], queue = [], seenFace = null, PACE_MS = 8;
 
 function log(msg){
   const el = $('log');
@@ -676,8 +677,9 @@ async function writeChunks(bytes, total){
           if (writeSize > 20){ writeSize = 20; log('الساعة رفضت الكتابة الكبيرة، بنكتب 20 بايت'); throw new Error('retry-small'); }
           throw e;
         }
-        if (writeSize > 20) await new Promise(r => setTimeout(r, 8));
+        if (writeSize > 20) await new Promise(r => setTimeout(r, PACE_MS));
       }
+      if (PACE_MS > 8) await new Promise(r => setTimeout(r, 30));
       $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
       return { done: false, stop };
     }
@@ -1455,6 +1457,61 @@ $('btnPhotoFace').addEventListener('click', async () => {
   $('btnPhotoFace').disabled = true;
   try { await uploadPhoto('face'); } catch(e){ log('فشل: ' + e.message); $('btnTry').style.display = 'block'; }
   $('btnPhotoFace').disabled = false;
+});
+
+/* ===== r=15: رفع بالحجم الكامل اللي الساعة نفسها قالته =====
+   B4 26 02 بيرد 187,720 وده بالظبط 240*296*2 + 140*163*2 */
+const FULL_SIZE = 187720;
+function exactPayload(){
+  const src = $('preview');
+  const bg = document.createElement('canvas'); bg.width = 240; bg.height = 296;
+  bg.getContext('2d').drawImage(src, 0, 0, 240, 296);
+  const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H;
+  th.getContext('2d').drawImage(bg, 0, 0, THUMB_W, THUMB_H);
+  const a = rgb565(bg, 'be'), b2 = rgb565(th, 'be');
+  const all = new Uint8Array(a.length + b2.length);
+  all.set(a, 0); all.set(b2, a.length);
+  return all;
+}
+async function exactUpload(){
+  const bytes = exactPayload();
+  log('=== رفع كامل خام: ' + bytes.length + ' بايت (الساعة قالت ' + FULL_SIZE + ')');
+  if (bytes.length !== FULL_SIZE) log('تحذير: الحجم مش مطابق');
+  await send(0xB4, new Uint8Array([0x1D, 0x01]));
+  log('بعتنا B4 1D 01 (نوع الوش = صورة)');
+  await new Promise(r => setTimeout(r, 500));
+  await send(0xB4, new Uint8Array([0x11, 0x2A, 0x2A, 0x2A, 0x2A, 0x01]));
+  log('بعتنا B4 11 (تسجيل الوش بالـ id)');
+  await new Promise(r => setTimeout(r, 700));
+  await readCount('قبل الرفع');
+  const keep = PACE_MS; PACE_MS = 14;
+  let ok = false;
+  try { ok = await flashSlot(bytes, 0x6E); }
+  catch(e){ log('فشل الرفع: ' + e.message); }
+  PACE_MS = keep;
+  if (!ok){ log('الرفع مخلصش'); $('flashTxt').textContent = 'الرفع مخلصش — ابعتلي السجل.'; return; }
+  for (let i = 0; i < 3; i++){
+    try { const p = await next(1500); log('الساعة بعتت لوحدها: ' + hex(p)); }
+    catch(e){ break; }
+  }
+  await new Promise(r => setTimeout(r, 1000));
+  const after = await readCount('بعد الرفع');
+  await send(0xB4, new Uint8Array([0x1F, 0x01]));
+  log('بعتنا B4 1F 01');
+  await new Promise(r => setTimeout(r, 500));
+  await showFace(0x04);
+  await new Promise(r => setTimeout(r, 1500));
+  queue = []; waiters = [];
+  try { await send(0xB4, new Uint8Array([0x26, 0x06])); const p = await next(2500); log('التخطيط دلوقتي: ' + hex(p)); } catch(e){ log('مفيش رد على التخطيط'); }
+  queue = []; waiters = [];
+  try { await send(0xB4, new Uint8Array([0x12])); const p = await next(2500); log('قائمة الوشوش B4 12: ' + hex(p)); } catch(e){ log('مفيش رد على B4 12'); }
+  log('خلصنا. عدد الصور بعد الرفع: ' + after + ' — لو بقى ٥ يبقى نجحنا');
+  $('flashTxt').textContent = 'خلصنا. بص على الساعة، وبعدين دوس "انسخ السجل" وابعتهولي.';
+}
+$('btnExact').addEventListener('click', async () => {
+  $('btnExact').disabled = true;
+  try { await exactUpload(); } catch(e){ log('خطأ: ' + e.message); }
+  $('btnExact').disabled = false;
 });
 (function(){
   const wrap = document.createElement('div');
