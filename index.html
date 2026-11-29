@@ -89,6 +89,7 @@ a{color:var(--accent)}
   <button id="liteQ3" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="query3()">اسأل الساعة عن إمكانيات الوشوش (قراءة بس)</button>
   <button id="liteS1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('tpl')">اختبار ١: ابعت الوش الأصلي الجاهز (٩٧٬٦٠٤ بايت)</button>
   <button id="liteS2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('joker')">اختبار ٢: ابعت وش جوكر الدهبي (١٠٣٬٠٥٦ بايت)</button>
+  <button id="liteSt" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeStatus()">حالة الوشوش (قراءة بس)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -2731,9 +2732,33 @@ async function storeSend(which){
   finally { if (btn) btn.disabled = false; SKIP_APPLY = false; }
 }
 window.storeSend = storeSend;
+
+/* r48: read-only status of downloaded faces, strictly one query at a time */
+async function storeStatus(){
+  const btn = $('liteSt'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
+  const el = document.getElementById('liteStatus');
+  try {
+    log('=== حالة الوشوش (قراءة بس، سؤال ورا سؤال)');
+    await pullLog(1500);
+    await new Promise(r => setTimeout(r, 1000));
+    const qs = [[0xB4, [0x12], 'B4 12'], [0xB4, [0x10], 'B4 10'], [0x29, [], '0x29'], [0x84, [], '0x84']];
+    for (const q of qs){
+      queue = [];
+      await send(q[0], new Uint8Array(q[1]));
+      const end = Date.now() + 3500; let got = null;
+      while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } if (p && p.length >= 5 && p[4] === q[0]){ got = p; break; } }
+      log(q[2] + ' رد: ' + (got ? hex(got) : 'مفيش رد'));
+      await new Promise(r => setTimeout(r, 1200));
+    }
+    await pullLog(1000);
+    if (el) el.textContent = 'خلصت. دوس انسخ اللوج وابعتهولي';
+  } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
+  finally { if (btn) btn.disabled = false; }
+}
+window.storeStatus = storeStatus;
 (function(){
   if (location.search.indexOf('store') < 0) return;
-  document.querySelectorAll('#card-lite button').forEach(b => { if (!['liteConnect','liteS1','liteS2','liteCopy'].includes(b.id)) b.style.display = 'none'; });
+  document.querySelectorAll('#card-lite button').forEach(b => { if (!['liteConnect','liteS1','liteS2','liteSt','liteCopy'].includes(b.id)) b.style.display = 'none'; });
   document.querySelectorAll('#card-lite .storeonly').forEach(b => { b.style.display = 'block'; });
 })();
 async function queryBA(){
