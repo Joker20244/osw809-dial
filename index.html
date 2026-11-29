@@ -1342,7 +1342,7 @@ async function scanPhotos(){
     } catch(e){ break; }
   }
   log('عدد الصور في الساعة: ' + count + ' (الحد الأقصى ' + max + ')');
-  const top = count > 0 ? Math.min(count, 6) : 5;
+  const top = 8;
   for (let i = 0; i < top; i++){
     log('--- بنعرض صورة رقم ' + i);
     await send(0xB4, new Uint8Array(layoutFor(0x00, i)));
