@@ -1197,9 +1197,12 @@ async function uploadPhoto(kind){
   return ok;
 }
 
-/* تخطيط الوش زي ما التطبيق بيبعته: B4 26 03 + نوع الوش + وضع العرض + لون + عناصر */
-const LAYOUT = [0x26, 0x03, 0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
-  0x03, 81, 0, 26, 0, 0x07, 105, 0, 32, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];
+/* تخطيط الوش زي ما التطبيق بيبعته: B4 26 03 + نوع الوش + وضع العرض + رقم الصورة + لون + عناصر */
+const ELEMS = [0x03, 81, 0, 26, 0, 0x07, 105, 0, 32, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];
+function layoutFor(mode, idx){
+  return [0x26, 0x03, 0x01, 0x00, mode, idx, 0xFF, 0xFF, 0xFF, 0xFF].concat(ELEMS);
+}
+const LAYOUT = layoutFor(0x00, 0x00);
 const PHOTO_TRIALS = [
   { name: 'نوع الوش = صورة (B4 1D 01)', enc: 'rle', thumb: 0, pre: [[0xB4, [0x1D, 0x01]]] },
   { name: 'تخطيط الوش (B4 26 03)', enc: 'rle', thumb: 0, pre: [[0xB4, LAYOUT]] },
@@ -1213,7 +1216,11 @@ async function photoTrial(kind, t){
   try {
     await flashSlot(bytes, 0x6E);
   } catch(e){ log('فشل الرفع: ' + e.message); return false; }
-  await new Promise(r => setTimeout(r, 1200));
+  for (let i = 0; i < 3; i++){
+    try { const p = await next(1200); log('الساعة بعتت لوحدها بعد القبول: ' + hex(p)); }
+    catch(e){ break; }
+  }
+  await new Promise(r => setTimeout(r, 600));
   for (const cmd of (t.pre || [])){
     await send(cmd[0], new Uint8Array(cmd[1]));
     log('بعتنا ' + cmd[0].toString(16).toUpperCase() + ': ' + cmd[1].map(x => x.toString(16).padStart(2,'0')).join(' '));
@@ -1223,6 +1230,41 @@ async function photoTrial(kind, t){
   await new Promise(r => setTimeout(r, 1800));
   try { log('الوش الحالي بعد المحاولة: ' + await queryFace()); } catch(e){}
   return true;
+}
+async function showFace(idx){
+  await send(0x19, new Uint8Array([idx]));
+  log('طلبنا عرض الوش ' + idx);
+  await new Promise(r => setTimeout(r, 1500));
+  try { log('الوش الحالي: ' + await queryFace()); } catch(e){ log('مفيش رد على الاستعلام'); }
+}
+async function setPhotoSel(mode, idx){
+  await send(0xB4, new Uint8Array(layoutFor(mode, idx)));
+  log('بعتنالها تخطيط: نوع صورة، وضع ' + mode + '، صورة رقم ' + idx);
+  await new Promise(r => setTimeout(r, 700));
+  await showFace(0x04);
+}
+async function readFaceInfo(){
+  const reads = [['B4 07', [0x07]], ['B4 10', [0x10]], ['B4 12', [0x12]], ['B4 14', [0x14]],
+    ['B4 15', [0x15]], ['B4 16 01', [0x16, 0x01]], ['B4 1A', [0x1A]], ['B4 1C', [0x1C]],
+    ['B4 20', [0x20]], ['B4 22', [0x22]], ['B4 23 01', [0x23, 0x01]],
+    ['B4 26 00', [0x26, 0x00]], ['B4 26 01', [0x26, 0x01]], ['B4 26 02', [0x26, 0x02]],
+    ['B4 26 04', [0x26, 0x04]], ['B4 26 05', [0x26, 0x05]], ['B4 26 06', [0x26, 0x06]]];
+  for (const item of reads){
+    const name = item[0], payload = item[1];
+    queue = []; waiters = [];
+    log('--- ' + name);
+    try { await send(0xB4, new Uint8Array(payload)); }
+    catch(e){ log('فشل الإرسال'); continue; }
+    let got = 0;
+    const end = Date.now() + 1600;
+    while (Date.now() < end && got < 2){
+      try { const p = await next(end - Date.now()); log('رد: ' + hex(p)); got++; }
+      catch(e){ break; }
+    }
+    if (!got) log('مفيش رد');
+    await new Promise(r => setTimeout(r, 250));
+  }
+  log('خلصنا قراءة معلومات الوش');
 }
 const TRIALS = [
   { name: 'slot 0x6E', slot: 0x6E, pad: false, pre: null },
@@ -1343,6 +1385,28 @@ $('btnPhotoFace').addEventListener('click', async () => {
   });
   bar.appendChild(bLayout); bar.appendChild(bBg); bar.appendChild(bCopy);
   host.parentNode.insertBefore(bar, host.nextSibling);
+
+  const bar2 = document.createElement('div');
+  bar2.className = 'row';
+  bar2.style.marginTop = '10px';
+  bar2.style.flexWrap = 'wrap';
+  const mk = function(label, fn){
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    b.textContent = label;
+    b.addEventListener('click', async function(){
+      b.disabled = true;
+      try { await fn(); } catch(e){ log('خطأ: ' + e.message); }
+      b.disabled = false;
+    });
+    bar2.appendChild(b);
+  };
+  mk('اقرأ معلومات الوش (قراءة فقط)', readFaceInfo);
+  mk('اعرض الوش ٤', async function(){ await showFace(0x04); });
+  mk('الصورة رقم ١', async function(){ await setPhotoSel(0x00, 0x01); });
+  mk('الصورة رقم ٢', async function(){ await setPhotoSel(0x00, 0x02); });
+  mk('وضع تبديل الصور', async function(){ await setPhotoSel(0x01, 0x00); });
+  host.parentNode.insertBefore(bar2, bar.nextSibling);
 })();
 $('btnShow6').addEventListener('click', async () => {
   try { await send(0x19, new Uint8Array([0x06])); log('طلبنا عرض وش ٦'); setTimeout(queryFace, 1200); }
