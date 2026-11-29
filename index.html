@@ -502,7 +502,7 @@ function validateFace(bytes){
    ============================================================ */
 const SVC = 0xfeea, CH_CMD = 0xfee2, CH_FILE = 0xfee6, CH_NOTI = 0xfee3;
 const SLOT_GALLERY = 0x74, APPLY_GALLERY = 0x0d;
-let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244;
+let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244, packet = 244, writeSize = 244;
 let waiters = [], queue = [], seenFace = null;
 
 function log(msg){
@@ -656,8 +656,8 @@ async function writeChunks(bytes, total){
     if (!p || p[0] !== 0xFE || p[1] !== 0xEA || p.length < 5) continue;
     const op = p[4];
     if (op === 0xBA && p[5] === 0x01 && p.length >= 8){
-      chunk = p[6] | (p[7] << 8);
-      log('حجم القطعة من الساعة: ' + chunk);
+      packet = p[6] | (p[7] << 8);
+      log('حجم القطعة المنطقية من الساعة: ' + packet + ' بايت (بنكتبها على دفعات ' + writeSize + ')');
       continue;
     }
     if (op !== activeSlot) continue;
@@ -668,15 +668,17 @@ async function writeChunks(bytes, total){
     }
     if (p[3] === 0x07){
       const idx = (p[5] << 8) | p[6];
-      const start = idx * chunk, stop = Math.min(start + chunk, bytes.length);
+      const start = idx * packet, stop = Math.min(start + packet, bytes.length);
       if (start >= bytes.length) throw new Error('الساعة طلبت قطعة بعد آخر الملف');
-      try {
-        await chr.file.writeValueWithoutResponse(bytes.subarray(start, stop));
-      } catch(e){
-        if (chunk > 20){ chunk = 20; throw new Error('retry-small'); }
-        throw e;
+      for (let off = start; off < stop; off += writeSize){
+        try {
+          await chr.file.writeValueWithoutResponse(bytes.subarray(off, Math.min(off + writeSize, stop)));
+        } catch(e){
+          if (writeSize > 20){ writeSize = 20; log('الساعة رفضت الكتابة الكبيرة، بنكتب 20 بايت'); throw new Error('retry-small'); }
+          throw e;
+        }
+        if (writeSize > 20) await new Promise(r => setTimeout(r, 8));
       }
-      if (chunk > 20) await new Promise(r => setTimeout(r, 8));
       $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
       return { done: false, stop };
     }
@@ -704,8 +706,8 @@ async function flash(bytes){
   for (;;){
     attempt++;
     try {
-      chunk = chunk > 20 ? 244 : 20;
-      log('حجم القطعة اللي بنستخدمه: ' + chunk + (chunk === 244 ? ' (افتراضي زي dawfu لو الساعة مكتبتش حجم)' : ''));
+      writeSize = 244;
+      log('حجم الكتابة على البلوتوث: ' + writeSize + '، وحجم القطعة المنطقية: ' + packet);
       $('prog').style.width = '0%';
       await send(activeSlot, u32be(total));
       for (;;){
