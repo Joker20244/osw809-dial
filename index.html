@@ -78,6 +78,7 @@ a{color:var(--accent)}
   <button class="primary" id="liteConnect" style="font-size:26px;padding:22px;width:100%;margin:10px 0">اتصل بالساعة</button>
   <button class="primary" id="liteBold" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlBold')">ارفع Joker Bold</button>
   <button class="primary" id="liteFace" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlFace')">ارفع Joker</button>
+  <button id="liteLab" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="layoutLab()">جرّب أماكن الساعة (من غير رفع صورة)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -2471,7 +2472,7 @@ async function singleRun(kind){
       const JL = { codec:'jl', order:'le', flipY:false, swapRB:false, bgFirst:false };
       let art;
       if (kind === 'jlImage'){ art = SIMPLE_IMG; if (!art){ sBan('اختار صورة الأول.'); return; } }
-      else art = artCanvas(kind === 'jlBold' ? 'bold' : 'face');
+      else { await loadArtFonts(); art = artCanvas(kind === 'jlBold' ? 'bold' : 'face'); }
       bytes = buildUBG3(art, art, JL, avail, 2, 'container');
       desc = kind === 'jlBold' ? 'Joker Bold بصيغة JieLi' : kind === 'jlFace' ? 'Joker بصيغة JieLi' : 'صورتك بصيغة JieLi';
     }
@@ -2519,6 +2520,19 @@ async function singleRun(kind){
 }
 
 let SIMPLE_IMG = null;
+async function loadArtFonts(){
+  try {
+    await Promise.all([
+      document.fonts.load('700 30px Lalezar', 'الملك جوكر'),
+      document.fonts.load('700 13px Lalezar', 'JOKER 0123456789'),
+      document.fonts.load('400 30px Lalezar', 'الملك جوكر')
+    ]);
+    await document.fonts.ready;
+    const ok = document.fonts.check('700 30px Lalezar', 'الملك جوكر');
+    log('خط Lalezar ' + (ok ? 'اتحمّل' : 'ما اتحملش — هنستخدم بديل'));
+    return ok;
+  } catch(e){ log('تحميل الخط فشل: ' + e.message); return false; }
+}
 (function(){
   const f = document.getElementById('simpleFile');
   if (!f) return;
@@ -2568,6 +2582,25 @@ let SIMPLE_IMG = null;
     setTimeout(() => { b.textContent = 'انسخ اللوج'; }, 2500);
   });
 })();
+
+async function layoutLab(){
+  const btn = $('liteLab'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
+  try {
+    const els = [[0,60,10],[1,60,70],[3,60,130],[7,60,190]];
+    const L = [0x26, 0x03, 0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF];
+    els.forEach(e => { L.push(e[0], e[1] & 255, e[1] >> 8, e[2] & 255, e[2] >> 8); });
+    log('=== تجربة أماكن العناصر (التخطيط بس — مفيش رفع صورة): ' + hex(new Uint8Array(L)));
+    await send(0xB4, new Uint8Array(L));
+    await new Promise(r => setTimeout(r, 800));
+    let f = null; try { f = await queryFace(); } catch(e){}
+    await new Promise(r => setTimeout(r, 600));
+    await send(0x19, new Uint8Array([f != null ? f : 4])); log('اعرض وش ' + (f != null ? f : 4));
+    await pullLog(1200);
+    const el = document.getElementById('liteStatus'); if (el) el.textContent = 'خلص. بص على الساعة: اكتبلي إيه اللي ظاهر من فوق لتحت';
+  } catch(e){ log('خطأ: ' + e.message); const el = document.getElementById('liteStatus'); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
+  finally { if (btn) btn.disabled = false; }
+}
+window.layoutLab = layoutLab;
 window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
 
 async function cycleFaces(){
@@ -2595,5 +2628,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r40 */
+/* build: r41 */
 </script></body></html>
