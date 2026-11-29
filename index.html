@@ -82,6 +82,7 @@ a{color:var(--accent)}
   <button id="liteGold" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="colorLab(true)">خلّي الأرقام دهبي (من غير رفع صورة)</button>
   <button id="liteWhite" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="colorLab(false)">رجّع الأرقام أبيض</button>
   <button id="liteQ84" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="query84()">اسأل الساعة: بتقبل وشوش جاهزة؟ (قراءة بس)</button>
+  <button id="liteQ3" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="query3()">اسأل الساعة عن إمكانيات الوشوش (قراءة بس)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -2648,6 +2649,29 @@ async function query84(){
   finally { if (btn) btn.disabled = false; }
 }
 window.colorLab = colorLab; window.query84 = query84;
+async function query3(){
+  const btn = $('liteQ3'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
+  const el = document.getElementById('liteStatus');
+  try {
+    log('=== ٣ أسئلة قراءة بس (مفيش كتابة على الساعة): 0x5A 08 و B4 10 و B4 12');
+    const qs = [[0x5A, [0x08]], [0xB4, [0x10]], [0xB4, [0x12]]];
+    for (const q of qs){
+      queue = [];
+      await send(q[0], new Uint8Array(q[1]));
+      const end = Date.now() + 2500; let got = null;
+      while (Date.now() < end){
+        let p; try { p = await next(end - Date.now()); } catch(e){ break; }
+        if (p && p.length >= 5 && p[4] === q[0]){ got = p; break; }
+      }
+      log((q[0] === 0x5A ? '0x5A 08' : 'B4 ' + q[1][0].toString(16)) + ' رد: ' + (got ? hex(got) : 'مفيش رد'));
+      await new Promise(r => setTimeout(r, 300));
+    }
+    await pullLog(500);
+    if (el) el.textContent = 'خلصت الأسئلة. دوس انسخ اللوج وابعتهولي';
+  } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
+  finally { if (btn) btn.disabled = false; }
+}
+window.query3 = query3;
 /* MoYoung type-C face builder (r44). Pure functions, no DOM. */
 function mfTo565(rgba, w, h){
   const out = new Uint8Array(w * h * 2);
@@ -2830,5 +2854,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r44 */
+/* build: r45 */
 </script></body></html>
