@@ -1197,30 +1197,31 @@ async function uploadPhoto(kind){
   return ok;
 }
 
+/* تخطيط الوش زي ما التطبيق بيبعته: B4 26 03 + نوع الوش + وضع العرض + لون + عناصر */
+const LAYOUT = [0x26, 0x03, 0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+  0x03, 81, 0, 26, 0, 0x07, 105, 0, 32, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];
 const PHOTO_TRIALS = [
-  { name: 'RLE (زي التطبيق) — خلفية بس', enc: 'rle', thumb: 0, post: [] },
-  { name: 'RLE — خلفية + صورة مصغرة RLE', enc: 'rle', thumb: 'rle', post: [] },
-  { name: 'خام BE — خلفية بس', enc: 'be', thumb: 0, post: [] },
-  { name: 'خام BE — خلفية + صورة مصغرة خام', enc: 'be', thumb: 'be', post: [] }
+  { name: 'نوع الوش = صورة (B4 1D 01)', enc: 'rle', thumb: 0, pre: [[0xB4, [0x1D, 0x01]]] },
+  { name: 'تخطيط الوش (B4 26 03)', enc: 'rle', thumb: 0, pre: [[0xB4, LAYOUT]] },
+  { name: 'نوع الوش + التخطيط', enc: 'rle', thumb: 0, pre: [[0xB4, [0x1D, 0x01]], [0xB4, LAYOUT]] },
+  { name: 'RLE + صورة مصغرة + نوع الوش', enc: 'rle', thumb: 'rle', pre: [[0xB4, [0x1D, 0x01]]] }
 ];
 async function photoTrial(kind, t){
-  log('=== وش الصورة: ' + t.name);
+  log('=== ' + t.name);
   const bytes = photoPayload(kind, t);
   log('الحجم ' + bytes.length + ' بايت، CRC ' + crc16(bytes).toString(16));
   try {
     await flashSlot(bytes, 0x6E);
   } catch(e){ log('فشل الرفع: ' + e.message); return false; }
   await new Promise(r => setTimeout(r, 1200));
-  for (const [sub, val] of t.post){
-    if (sub === 0x19) await send(0xB4, new Uint8Array([0x19, val]));
-    else if (sub === 0x11) await send(0xB4, new Uint8Array([0x11, val, 0, 0, 0]));
-    await new Promise(r => setTimeout(r, 500));
-    log('بعتنالها B4 ' + sub.toString(16) + ' ' + val);
+  for (const cmd of (t.pre || [])){
+    await send(cmd[0], new Uint8Array(cmd[1]));
+    log('بعتنا ' + cmd[0].toString(16).toUpperCase() + ': ' + cmd[1].map(x => x.toString(16).padStart(2,'0')).join(' '));
+    await new Promise(r => setTimeout(r, 700));
   }
   await send(0x19, new Uint8Array([0x06]));
-  await new Promise(r => setTimeout(r, 1500));
-  const now = await queryFace();
-  log('الوش الحالي بعد المحاولة: ' + now);
+  await new Promise(r => setTimeout(r, 1800));
+  try { log('الوش الحالي بعد المحاولة: ' + await queryFace()); } catch(e){}
   return true;
 }
 const TRIALS = [
@@ -1283,15 +1284,66 @@ $('btnPhotoFace').addEventListener('click', async () => {
   try { await uploadPhoto('face'); } catch(e){ log('فشل: ' + e.message); $('btnTry').style.display = 'block'; }
   $('btnPhotoFace').disabled = false;
 });
-$('btnPhotoTrials').addEventListener('click', async () => {
-  $('btnPhotoTrials').disabled = true;
-  for (const t of PHOTO_TRIALS){
-    await photoTrial('bold', t);
-    await new Promise(r => setTimeout(r, 1500));
-  }
-  $('btnPhotoTrials').disabled = false;
-  $('flashTxt').textContent = 'خلصت الخمس محاولات — قولّي الساعة عرضت إيه في كل واحدة.';
-});
+(function(){
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  wrap.style.flexWrap = 'wrap';
+  PHOTO_TRIALS.forEach(function(t, i){
+    const b = document.createElement('button');
+    b.className = 'ready';
+    b.textContent = (i + 1) + '. ' + t.name;
+    b.addEventListener('click', async function(){
+      b.disabled = true;
+      try { await photoTrial('bold', t); } catch(e){ log('خطأ: ' + e.message); }
+      b.disabled = false;
+      $('flashTxt').textContent = 'خلصت المحاولة ' + (i + 1) + ' — بص على الساعة وقولي شافت إيه.';
+    });
+    wrap.appendChild(b);
+  });
+  const host = $('btnPhotoTrials');
+  host.parentNode.insertBefore(wrap, host);
+  host.style.display = 'none';
+
+  const bar = document.createElement('div');
+  bar.className = 'row';
+  bar.style.marginTop = '10px';
+  const bLayout = document.createElement('button');
+  bLayout.className = 'ghost';
+  bLayout.textContent = 'اطلب تخطيط الوش (B4 26 06)';
+  bLayout.addEventListener('click', async function(){
+    queue = []; waiters = [];
+    await send(0xB4, new Uint8Array([0x26, 0x06]));
+    log('بعتنا B4 26 06 — بنستنى التخطيط');
+    for (let i = 0; i < 3; i++){
+      try { const p = await next(2500); log('رد: ' + hex(p)); } catch(e){ log('مفيش رد'); break; }
+    }
+  });
+  const bBg = document.createElement('button');
+  bBg.className = 'ghost';
+  bBg.textContent = 'اسأل عن الخلفية (6F 00)';
+  bBg.addEventListener('click', async function(){
+    queue = []; waiters = [];
+    await send(0x6F, new Uint8Array([0x00]));
+    log('بعتنا 6F 00 — بنستنى الرد');
+    for (let i = 0; i < 3; i++){
+      try { const p = await next(2500); log('رد: ' + hex(p)); } catch(e){ log('مفيش رد'); break; }
+    }
+  });
+  const bCopy = document.createElement('button');
+  bCopy.className = 'ghost';
+  bCopy.textContent = 'انسخ السجل';
+  bCopy.addEventListener('click', async function(){
+    const txt = $('log').textContent;
+    try { await navigator.clipboard.writeText(txt); bCopy.textContent = 'اتنسخ'; }
+    catch(e){
+      const r = document.createRange(); r.selectNodeContents($('log'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      bCopy.textContent = 'اتحدد — دوس نسخ';
+    }
+  });
+  bar.appendChild(bLayout); bar.appendChild(bBg); bar.appendChild(bCopy);
+  host.parentNode.insertBefore(bar, host.nextSibling);
+})();
 $('btnShow6').addEventListener('click', async () => {
   try { await send(0x19, new Uint8Array([0x06])); log('طلبنا عرض وش ٦'); setTimeout(queryFace, 1200); }
   catch(e){ log('فشل العرض: ' + e.message); }
