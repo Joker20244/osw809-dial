@@ -2733,13 +2733,8 @@ async function storeSend(which){
     PACE_MS = keep; SKIP_APPLY = false;
     if (CRC_BAD){ if (el) el.textContent = '⛔ الملف وصل تالف واتلغى. دوس انسخ اللوج وابعتهولي'; return; }
     log('قطع اتردت: ' + pktsServed + ' — CRC الساعة 0x' + (lastCrc >= 0 ? lastCrc.toString(16) : '—'));
-    await new Promise(r => setTimeout(r, 1500));
-    for (const sub of [0x12, 0x10]){
-      queue = []; await send(0xB4, new Uint8Array([sub]));
-      const end = Date.now() + 2500; let got = null;
-      while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } if (p && p.length >= 5 && p[4] === 0xB4){ got = p; break; } }
-      log('B4 ' + sub.toString(16) + ' بعد الرفع: ' + (got ? hex(got) : 'مفيش رد'));
-    }
+    log('r51: بنسمع بس ١٥ ثانية من غير ما نبعت حاجة (استنى رد التثبيت B4 02)');
+    { const end = Date.now() + 15000; let n = 0; while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } n++; if (p && p.length >= 6 && p[4] === 0xB4 && p[5] === 0x02) log('رد التثبيت B4 02: ' + hex(p) + (p[6] === 0 ? ' (نجاح)' : ' (كود ' + p[6] + ')')); } log('سمعنا ' + n + ' رسالة'); }
     await pullLog(800);
     if (el) el.textContent = ok ? 'خلص. بص على الساعة وبعدين دوس انسخ اللوج وابعتهولي' : 'الساعة مقبلتش. دوس انسخ اللوج وابعتهولي';
   } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
