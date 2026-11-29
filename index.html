@@ -101,6 +101,14 @@ a{color:var(--accent)}
   </details>
 </section>
 
+<section class="card" id="card-diag">
+  <h2><span class="num">★</span> اختبار الألوان (تشخيص)</h2>
+  <p class="hint">دوس الزرار مرة واحدة وبص على الساعة. الصفحة هتغيّر الصورة ٨ مرات لوحدها، وكل مرة هتقولك في الشريط تحت اسم الاختبار.</p>
+  <button class="primary" id="btnDiag">شغّل اختبار الألوان (٨ خطوات)</button>
+  <div id="diagBanner" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز — دوس الزرار</div>
+  <p class="hint">مهم: متلمسش حاجة والساعة على إيدك. لو الشاشة بقت لون واحد، ده معناه إن الترميز صح. لو فضلت ضوضاء، ده معناه إن الساعة مش فاهمة الترميز.</p>
+</section>
+
 <!-- ===================== 2. التصميم ===================== -->
 <section class="card" id="card-design">
   <h2><span class="num">2</span> التصميم</h2>
@@ -2032,6 +2040,114 @@ if (location.hash === '#selftest'){
   }, 800));
 }
 
+
+/* ===== r=26: تشخيص بالنمط — ألوان صلبة وأرباع ===== */
+function segImage2(bytes, kind, b1){
+  const pad = bytes.length % 4 === 0 ? 0 : 4 - (bytes.length % 4);
+  const out = new Uint8Array(8 + bytes.length + pad);
+  out[0] = kind; out[1] = (b1 == null ? 2 : b1); out[2] = 0; out[3] = 0;
+  out.set(u32le(bytes.length), 4);
+  out.set(bytes, 8);
+  if (pad) out.fill(0xFF, 8 + bytes.length);
+  return out;
+}
+function patCanvas(kind){
+  const c = document.createElement('canvas'); c.width = 240; c.height = 296;
+  const g = c.getContext('2d');
+  const solid = { red:'#ff0000', green:'#00ff00', blue:'#0000ff', white:'#ffffff', yellow:'#ffff00', black:'#000000' };
+  if (solid[kind]){ g.fillStyle = solid[kind]; g.fillRect(0,0,240,296); return c; }
+  if (kind === 'quad'){
+    g.fillStyle='#ff0000'; g.fillRect(0,0,120,148);
+    g.fillStyle='#00ff00'; g.fillRect(120,0,120,148);
+    g.fillStyle='#0000ff'; g.fillRect(0,148,120,148);
+    g.fillStyle='#ffffff'; g.fillRect(120,148,120,148);
+    g.strokeStyle='#000000'; g.lineWidth=10; g.strokeRect(5,5,230,286);
+  }
+  if (kind === 'bars'){
+    for (let y=0;y<296;y+=16){ g.fillStyle = ((y/16)%2) ? '#ff0000' : '#0000ff'; g.fillRect(0,y,240,16); }
+  }
+  return c;
+}
+function buildUBG2(bgCv, thCv, opt, avail, b1){
+  avail = avail || AVAIL_DEFAULT;
+  const th = maxThumbH(avail);
+  const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
+  thc.getContext('2d').drawImage(thCv, 0, 0, THUMB_W, th);
+  const sThumb = segImage2(encodeImg(thc, opt), 0x05, b1);
+  const sBg    = segImage2(encodeImg(bgCv, opt), 0x05, b1);
+  const content = new Uint8Array(sThumb.length + sBg.length);
+  const first = opt.bgFirst ? sBg : sThumb, second = opt.bgFirst ? sThumb : sBg;
+  content.set(first, 0); content.set(second, first.length);
+  const total = content.length + 258;
+  const out = new Uint8Array(total);
+  const magic = 'UBG CODE';
+  for (let i = 0; i < 8; i++) out[i] = magic.charCodeAt(i);
+  out.set(u32le(content.length + 244), 8);
+  const id = Math.floor(Date.now() / 1000) & 0x7FFFFFFF;
+  const d = new Uint8Array(244);
+  d[0] = 1;
+  d.set(u32le(id), 8);
+  d.set(u32le(first.length), 12);
+  out.set(d, 12);
+  out.set(content, 256);
+  const c = crc16Range(out, 12, total - 2);
+  out[total - 2] = c & 0xFF;
+  out[total - 1] = (c >> 8) & 0xFF;
+  log('  حاوية: ' + total + ' بايت (مصغرة ' + THUMB_W + 'x' + th + '=' + sThumb.length + '، خلفية=' + sBg.length + '، بايت النوع=' + (b1 == null ? 2 : b1) + ')');
+  return out;
+}
+const RAWLE = { codec:'raw',  order:'le', flipY:false, swapRB:false, bgFirst:false };
+const RLEB  = { codec:'rleb', order:'le', flipY:false, swapRB:false, bgFirst:false };
+const DIAG_STEPS = [
+  ['أحمر صلب — RAW LE',            'red',   'red',    RAWLE, 2],
+  ['أخضر صلب — RAW LE',            'green', 'green',  RAWLE, 2],
+  ['أزرق صلب — RAW LE',            'blue',  'blue',   RAWLE, 2],
+  ['أرباع ملوّنة + مصغرة صفراء — RAW LE', 'quad', 'yellow', RAWLE, 2],
+  ['أرباع — الخلفية الأول — RAW LE',      'quad', 'yellow', { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true }, 2],
+  ['أرباع — بايت النوع 1 — RAW LE',       'quad', 'yellow', RAWLE, 1],
+  ['أرباع — بايت النوع 0 — RAW LE',       'quad', 'yellow', RAWLE, 0],
+  ['أرباع — RLE_BASIC',                   'quad', 'yellow', RLEB, 2]
+];
+function diagBanner(t){ const b = $('diagBanner'); if (b) b.textContent = t; }
+async function runDiag(){
+  const btn = $('btnDiag');
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const av = await readAvail();
+    const avail = av ? av.size : AVAIL_DEFAULT;
+    diagBanner('بنجهّز الساعة...');
+    try { await send(0xB4, new Uint8Array([0x1D, 0x01])); } catch(e){}
+    await new Promise(r => setTimeout(r, 500));
+    try { await send(0xB4, new Uint8Array(LAYOUT)); } catch(e){}
+    await new Promise(r => setTimeout(r, 700));
+    const keep = PACE_MS;
+    for (let i = 0; i < DIAG_STEPS.length; i++){
+      const st = DIAG_STEPS[i];
+      const n = i + 1;
+      diagBanner('الخطوة ' + n + ' من ' + DIAG_STEPS.length + ' — ' + st[0]);
+      log('=== اختبار ' + n + '/8: ' + st[0] + ' (بايت النوع ' + st[4] + ')');
+      pktsServed = 0; lastCrc = -1;
+      const bytes = buildUBG2(patCanvas(st[1]), patCanvas(st[2]), st[3], avail, st[4]);
+      PACE_MS = 14;
+      try { await flashSlot(bytes, 0x6E); } catch(e){ log('  فشل الرفع: ' + e.message); }
+      PACE_MS = keep;
+      if (pktsServed === 0) log('  الساعة رفضت الحجم (كود ' + lastCrc + ')');
+      await new Promise(r => setTimeout(r, 700));
+      try { await send(0x19, new Uint8Array([0x04])); } catch(e){}
+      diagBanner('الخطوة ' + n + ' — ' + st[0] + ' — بص على الساعة دلوقتي');
+      await new Promise(r => setTimeout(r, 6000));
+    }
+    diagBanner('خلصت الـ ٨ خطوات — الساعة دلوقتي على آخر صورة. ابعتلي اللي شفته.');
+    log('خلصت اختبارات الألوان');
+  } catch(e){
+    diagBanner('حصل خطأ: ' + e.message);
+    log('خطأ في الاختبار: ' + e.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r25 */
+/* build: r26 */
 </script></body></html>
