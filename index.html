@@ -1162,7 +1162,7 @@ function photoPayload(kind, opt){
   const art = artCanvas(kind);
   let bytes = encImage(art, opt.enc || 'be');
   if (opt.thumb){
-    const tw = 120, th = 148;
+    const tw = THUMB_W, th = THUMB_H;
     const t = document.createElement('canvas'); t.width = tw; t.height = th;
     t.getContext('2d').drawImage(art, 0, 0, tw, th);
     const tb = encImage(t, opt.thumb);
@@ -1198,6 +1198,8 @@ async function uploadPhoto(kind){
 }
 
 /* تخطيط الوش زي ما التطبيق بيبعته: B4 26 03 + نوع الوش + وضع العرض + رقم الصورة + لون + عناصر */
+/* المقاسات من رد الساعة نفسه (B4 26 01): الخلفية 240x296 والصورة المصغرة 140x163 */
+const THUMB_W = 140, THUMB_H = 163;
 const ELEMS = [0x03, 81, 0, 26, 0, 0x07, 105, 0, 32, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];
 function layoutFor(mode, idx){
   return [0x26, 0x03, 0x01, 0x00, mode, idx, 0xFF, 0xFF, 0xFF, 0xFF].concat(ELEMS);
@@ -1230,6 +1232,19 @@ async function photoTrial(kind, t){
   await new Promise(r => setTimeout(r, 1800));
   try { log('الوش الحالي بعد المحاولة: ' + await queryFace()); } catch(e){}
   return true;
+}
+async function uploadFullPhoto(){
+  log('=== رفع الخلفية بالمقاس الصح (240x296 + صورة مصغرة 140x163)');
+  const bytes = photoPayload('bold', { enc: 'rle', thumb: 'rle' });
+  log('الحجم ' + bytes.length + ' بايت، CRC ' + crc16(bytes).toString(16));
+  try { await flashSlot(bytes, 0x6E); }
+  catch(e){ log('فشل الرفع: ' + e.message); return; }
+  for (let i = 0; i < 3; i++){
+    try { const p = await next(1500); log('الساعة بعتت لوحدها: ' + hex(p)); }
+    catch(e){ break; }
+  }
+  await new Promise(r => setTimeout(r, 800));
+  await showFace(0x04);
 }
 async function showFace(idx){
   await send(0x19, new Uint8Array([idx]));
@@ -1401,6 +1416,8 @@ $('btnPhotoFace').addEventListener('click', async () => {
     });
     bar2.appendChild(b);
   };
+  mk('ارفع الخلفية بالمقاس الصح + اعرض وش ٤', uploadFullPhoto);
+  mk('الصورة رقم ٣', async function(){ await setPhotoSel(0x00, 0x03); });
   mk('اقرأ معلومات الوش (قراءة فقط)', readFaceInfo);
   mk('اعرض الوش ٤', async function(){ await showFace(0x04); });
   mk('الصورة رقم ١', async function(){ await setPhotoSel(0x00, 0x01); });
