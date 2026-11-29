@@ -112,6 +112,11 @@ a{color:var(--accent)}
   </details>
 </section>
 
+<section class="card" id="card-moyface">
+  <button class="primary" id="btnMF" style="width:100%;margin:6px 0" onclick="makeJokerFace()">ابنِ وش MoYoung بأرقام Joker (معاينة بس، مفيش رفع)</button>
+  <div id="mfStatus" style="margin:8px 0"></div>
+  <canvas id="mfPrev" width="240" height="296" style="display:none;margin:8px auto;border-radius:10px"></canvas>
+</section>
 <section class="card" id="card-simple">
   <h2><span class="num">★</span> الرفع الرئيسي (الطريقة الشغالة)</h2>
   <p class="hint">اتصل بالساعة الأول. بعدين دوس زرار واحد بس، استنى ١٥ ثانية، وبص على الساعة.</p>
@@ -2643,6 +2648,161 @@ async function query84(){
   finally { if (btn) btn.disabled = false; }
 }
 window.colorLab = colorLab; window.query84 = query84;
+/* MoYoung type-C face builder (r44). Pure functions, no DOM. */
+function mfTo565(rgba, w, h){
+  const out = new Uint8Array(w * h * 2);
+  for (let i = 0, j = 0; i < w * h; i++){
+    const r = rgba[i*4], g = rgba[i*4+1], b = rgba[i*4+2];
+    const v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
+    out[j++] = v >> 8; out[j++] = v & 0xFF;   /* hi byte first */
+  }
+  return out;
+}
+function mfRleLine(raw, w, h){
+  const head = 2 + h * 2;
+  const buf = new Uint8Array(head + w * h * 3);
+  buf[0] = 0x08; buf[1] = 0x21;
+  let off = head;
+  for (let y = 0; y < h; y++){
+    let a = 0, b = 0, run = 0;
+    for (let x = 0; x < w; x++){
+      const c0 = raw[(y*w + x)*2], c1 = raw[(y*w + x)*2 + 1];
+      if (x === 0){ a = c0; b = c1; run = 1; continue; }
+      if (c0 !== a || c1 !== b){
+        buf[off++] = a; buf[off++] = b; buf[off++] = run;
+        a = c0; b = c1; run = 1;
+      } else {
+        run++;
+        if (run === 255){ buf[off++] = a; buf[off++] = b; buf[off++] = run; run = 0; }
+      }
+    }
+    if (run > 0){ buf[off++] = a; buf[off++] = b; buf[off++] = run; }
+    if (off > 65535) return null;
+    buf[2 + y*2] = off & 0xFF; buf[3 + y*2] = off >> 8;
+  }
+  if (off >= raw.length) return null;
+  return buf.slice(0, off);
+}
+function mfBlob(rgba, w, h){
+  const raw = mfTo565(rgba, w, h);
+  const rle = mfRleLine(raw, w, h);
+  if (rle) return { data: rle, kind: 'RLE_LINE' };
+  if (raw[0] === 0x08 && raw[1] === 0x21) raw[1] = 0x20;   /* never look like an RLE marker */
+  return { data: raw, kind: 'NONE' };
+}
+/* bgRGBA: 240x296 opaque. digits: 10 RGBA arrays (dw x dh). slots: [{type,x,y}] for the 4 digit elements. */
+function mfBuildFace(opts){
+  const W = opts.w, H = opts.h, dw = opts.dw, dh = opts.dh;
+  const bgB = mfBlob(opts.bg, W, H);
+  const digB = opts.digits.map(d => mfBlob(d, dw, dh));
+  const blobs = [bgB].concat(digB, digB);   /* two identical sets, like real faces: H digits at 1..10, M digits at 11..20 */
+  const HDR = 1900;
+  const offs = []; let tot = 0;
+  blobs.forEach(b => { offs.push(tot); tot += b.data.length; });
+  const out = new Uint8Array(HDR + tot);
+  const dv = new DataView(out.buffer);
+  const elems = [{ t: 0x01, idx: 0, x: 0, y: 0, w: W, h: H }]
+    .concat(opts.slots.map((s, i) => ({ t: s.type, idx: (s.type === 0x40 || s.type === 0x41) ? 1 : 11, x: s.x, y: s.y, w: dw, h: dh })));
+  out[0] = 0x81; out[1] = elems.length; out[2] = 21;
+  dv.setUint16(3, opts.faceNo || 9999, true);
+  elems.forEach((e, i) => {
+    const p = 5 + i * 10;
+    out[p] = e.t; out[p+1] = e.idx;
+    dv.setUint16(p+2, e.x, true); dv.setUint16(p+4, e.y, true);
+    dv.setUint16(p+6, e.w, true); dv.setUint16(p+8, e.h, true);
+  });
+  dv.setUint32(400, offs[0], true);
+  for (let k = 0; k < 20; k++) dv.setUint32(400 + (1 + k) * 4, offs[1 + k], true);
+  blobs.forEach((b, i) => out.set(b.data, HDR + offs[i]));
+  return { bin: out, info: { size: out.length, bg: bgB.kind + ' ' + bgB.data.length, digit0: digB[0].kind + ' ' + digB[0].data.length, digitsTotal: digB.reduce((a, b) => a + b.data.length, 0) } };
+}
+/* parse back: returns {fileID,dataCount,blobCount,elems,blob(i)->{kind,rgb565 hi-first bytes}} */
+function mfParse(bin, w, h, dw, dh){
+  const dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+  const res = { fileID: bin[0], dataCount: bin[1], blobCount: bin[2], faceNo: dv.getUint16(3, true), elems: [] };
+  for (let i = 0; i < res.dataCount; i++){
+    const p = 5 + i*10;
+    res.elems.push({ t: bin[p], idx: bin[p+1], x: dv.getUint16(p+2, true), y: dv.getUint16(p+4, true), w: dv.getUint16(p+6, true), h: dv.getUint16(p+8, true) });
+  }
+  res.offs = []; for (let i = 0; i < 250; i++) res.offs.push(dv.getUint32(400 + i*4, true));
+  res.decode = function(i, bw, bh){
+    const o = 1900 + res.offs[i];
+    if (bin[o] === 0x08 && bin[o+1] === 0x21){
+      const out = new Uint8Array(bw * bh * 2); let src = o + 2 + bh*2;
+      for (let y = 0; y < bh; y++){
+        const end = o + (bin[o+2+y*2] | (bin[o+3+y*2] << 8)); let x = 0;
+        while (src < end){ const c = bin[src+2]; for (let k = 0; k < c; k++){ out[(y*bw + x)*2] = bin[src]; out[(y*bw + x)*2 + 1] = bin[src+1]; x++; } src += 3; }
+        if (x !== bw) throw new Error('row ' + y + ' width ' + x);
+      }
+      return { kind: 'RLE_LINE', px: out };
+    }
+    return { kind: 'NONE', px: bin.slice(o, o + bw * bh * 2) };
+  };
+  return res;
+}
+
+
+/* ===== r44: بناء وش MoYoung بأرقام Joker (بناء ومعاينة بس — مفيش رفع) ===== */
+const MF = { W:240, H:296, DW:40, DH:64, SX:[20,64,136,180], SY:62, FLAT:'#07020c' };
+async function makeJokerFace(){
+  await loadArtFonts();
+  const W = MF.W, H = MF.H, DW = MF.DW, DH = MF.DH;
+  const g = { time: MF.SX.map(x => ({ x:x, y:MF.SY, w:DW, h:DH })) };
+  const art = document.createElement('canvas'); art.width = W; art.height = H;
+  const c = art.getContext('2d');
+  artBold(c, g);
+  const px = g.time[0].x - 13, py = g.time[0].y - 14, pw = (g.time[3].x + DW) - g.time[0].x + 26, ph = DH + 28;
+  rRound(c, px+5, py+5, pw-10, ph-10, 13); c.fillStyle = MF.FLAT; c.fill();
+  rRound(c, px+5, py+5, pw-10, ph-10, 13); c.strokeStyle = 'rgba(255,243,196,.20)'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = rGold(c, MF.SY, MF.SY + DH);
+  [MF.SY + DH*0.34, MF.SY + DH*0.66].forEach(yy => { c.beginPath(); c.arc(120, yy, 3.6, 0, 7); c.fill(); });
+  const bgRGBA = new Uint8ClampedArray(c.getImageData(0, 0, W, H).data);
+  for (let i = 0; i < bgRGBA.length; i += 4){ bgRGBA[i] &= 0xF8; bgRGBA[i+1] &= 0xF8; bgRGBA[i+2] &= 0xF8; }   /* 5 بت للقناة: الخلفية بتتضغط RLE وتدخل في ٦٥٥٣٥ بايت */
+  const dc = document.createElement('canvas'); dc.width = DW; dc.height = DH;
+  const d = dc.getContext('2d');
+  d.font = '700 100px Lalezar, sans-serif';
+  const m8 = d.measureText('8');
+  const hh = (m8.actualBoundingBoxAscent || 70) + (m8.actualBoundingBoxDescent || 0);
+  let fs = 100 * 50 / hh, wmax = 0;
+  d.font = '700 ' + fs + 'px Lalezar, sans-serif';
+  for (let k = 0; k < 10; k++) wmax = Math.max(wmax, d.measureText(String(k)).width);
+  if (wmax > DW - 6){ fs = fs * (DW - 6) / wmax; }
+  d.font = '700 ' + fs + 'px Lalezar, sans-serif';
+  const mm = d.measureText('8');
+  const asc = mm.actualBoundingBoxAscent || fs*0.7, dsc = mm.actualBoundingBoxDescent || 0;
+  const base = DH/2 + (asc - dsc)/2;
+  const digits = [], digitCanvases = [];
+  for (let k = 0; k < 10; k++){
+    d.clearRect(0, 0, DW, DH); d.fillStyle = MF.FLAT; d.fillRect(0, 0, DW, DH);
+    d.textAlign = 'center'; d.textBaseline = 'alphabetic';
+    d.lineJoin = 'round'; d.lineWidth = 4; d.strokeStyle = '#12041e'; d.strokeText(String(k), DW/2, base);
+    d.fillStyle = rGold(d, base - asc, base + dsc); d.fillText(String(k), DW/2, base);
+    digits.push(new Uint8ClampedArray(d.getImageData(0, 0, DW, DH).data));
+    const cc = document.createElement('canvas'); cc.width = DW; cc.height = DH; cc.getContext('2d').drawImage(dc, 0, 0); digitCanvases.push(cc);
+  }
+  const slots = [{type:0x40,x:MF.SX[0],y:MF.SY},{type:0x41,x:MF.SX[1],y:MF.SY},{type:0x43,x:MF.SX[2],y:MF.SY},{type:0x44,x:MF.SX[3],y:MF.SY}];
+  const r = mfBuildFace({ w:W, h:H, dw:DW, dh:DH, bg:bgRGBA, digits:digits, slots:slots, faceNo:9999 });
+  /* فحص الرجوع: نفك الملف ونقارنه بالأصل */
+  const P = mfParse(r.bin);
+  let ok = P.fileID === 0x81 && P.dataCount === 5 && P.blobCount === 21;
+  const same = (a, b) => { if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+  ok = ok && same(P.decode(0, W, H).px, mfTo565(bgRGBA, W, H));
+  for (let k = 0; k < 10 && ok; k++){ const exp = mfTo565(digits[k], DW, DH); ok = same(P.decode(1 + k, DW, DH).px, exp) && same(P.decode(11 + k, DW, DH).px, exp); }
+  window.lastFaceBin = r.bin;
+  log('وش MoYoung اتبنى: ' + r.info.size + ' بايت | الخلفية ' + r.info.bg + ' | الأرقام ' + r.info.digitsTotal + ' بايت للمجموعة | فحص الرجوع ' + (ok ? 'تمام' : 'فشل'));
+  log('رأس الملف: ' + hex(r.bin.subarray(0, 40)));
+  /* معاينة 12:34 */
+  const pv = document.getElementById('mfPrev');
+  if (pv){
+    pv.width = W; pv.height = H; const q = pv.getContext('2d'); q.drawImage(art, 0, 0);
+    [1,2,3,4].forEach((dgt, i) => q.drawImage(digitCanvases[dgt], MF.SX[i], MF.SY));
+    pv.style.display = 'block';
+  }
+  const st = document.getElementById('mfStatus'); if (st) st.textContent = (ok ? 'اتبنى وفحصناه. ' : 'فشل فحص الرجوع! ') + r.info.size + ' بايت (مفيش رفع).';
+  return { ok: ok, size: r.info.size };
+}
+window.makeJokerFace = makeJokerFace;
+
 window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
 
 async function cycleFaces(){
@@ -2670,5 +2830,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r43 */
+/* build: r44 */
 </script></body></html>
