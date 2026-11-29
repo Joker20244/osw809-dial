@@ -87,6 +87,8 @@ a{color:var(--accent)}
   <button id="liteC_pink" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="colorLab('pink')">لون الأرقام: وردي</button>
   <button id="liteQBA" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="queryBA()">اسأل الساعة عن نوع الوشوش BA 02 (قراءة بس)</button>
   <button id="liteQ3" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="query3()">اسأل الساعة عن إمكانيات الوشوش (قراءة بس)</button>
+  <button id="liteS1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('tpl')">اختبار ١: ابعت الوش الأصلي الجاهز (٩٧٬٦٠٤ بايت)</button>
+  <button id="liteS2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('joker')">اختبار ٢: ابعت وش جوكر الدهبي (١٠٣٬٠٥٦ بايت)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -800,7 +802,7 @@ async function flash(bytes){
         if (r.done){
           const ok = r.crc === myCrc;
           log('CRC بتاعنا 0x' + myCrc.toString(16).padStart(4,'0') + ' — بتاع الساعة 0x' + r.crc.toString(16).padStart(4,'0') + (ok ? ' (متطابق)' : ' (مختلف)'));
-          await send(activeSlot, new Uint8Array([0,0,0,0]));
+          await send(activeSlot, (activeSlot === 0x74 && !ok) ? new Uint8Array([255,255,255,255]) : new Uint8Array([0,0,0,0]));
           if (pktsServed === 0){
             log('الساعة ردت على الإعلان بس مطلبتش ولا قطعة — يعني رفضت الحجم');
             $('flashTxt').textContent = 'الساعة رفضت الحجم ده.';
@@ -2678,6 +2680,62 @@ async function query3(){
   finally { if (btn) btn.disabled = false; }
 }
 window.query3 = query3;
+
+/* r47: store-format face test (0x74), template first then Joker's. Only visible with ?simple&store */
+const STORE_INFO = {
+  tpl:   { name: 'الوش الأصلي 30599', len: 97604,  b64: 'STORE_TPL_B64' },
+  joker: { name: 'وش جوكر الدهبي',   len: 103056, b64: 'STORE_JOKER_B64' }
+};
+function storeLoadOne(src, key){
+  return new Promise((res, rej) => {
+    if (window[key]) return res();
+    const sc = document.createElement('script'); sc.src = src + '?v=47';
+    sc.onload = () => res(); sc.onerror = () => rej(new Error('ملف البيانات مش موجود: ' + src));
+    document.head.appendChild(sc);
+  });
+}
+function storeLoadData(which){
+  return which === 'tpl' ? storeLoadOne('store_tpl.js', 'STORE_TPL_B64') : storeLoadOne('store_joker.js', 'STORE_JOKER_B64');
+}
+async function storeSend(which){
+  const info = STORE_INFO[which]; const btn = $(which === 'tpl' ? 'liteS1' : 'liteS2');
+  if (btn && btn.disabled) return;
+  const el = document.getElementById('liteStatus');
+  try {
+    await storeLoadData(which);
+    const bin = atob(window[info.b64]); const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (bytes.length !== info.len || bytes[0] !== 0x23){ log('⛔ الملف مش مظبوط (' + bytes.length + ' بايت). مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الملف غلط. مفيش حاجة اتبعتت'; return; }
+    if (!confirm('هتبعت ' + info.name + ' للساعة. لو حصلت مشكلة الساعة ترجع بالأمر ١٩ من التطبيق. تكمل؟')) return;
+    if (btn) btn.disabled = true;
+    log('=== اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
+    if (el) el.textContent = 'بترفع... استنى ومتلمسش حاجة';
+    pktsServed = 0; lastCrc = -1; CRC_BAD = false;
+    let faceBefore = null; try { faceBefore = await queryFace(); log('الوش الحالي قبل الرفع (0x29): ' + faceBefore); } catch(e){}
+    const keep = PACE_MS; PACE_MS = 30; SKIP_APPLY = true;
+    let ok = false;
+    try { ok = await flashSlot(bytes, 0x74); } catch(e){ log('فشل الرفع: ' + e.message); }
+    PACE_MS = keep; SKIP_APPLY = false;
+    if (CRC_BAD){ if (el) el.textContent = '⛔ الملف وصل تالف واتلغى. دوس انسخ اللوج وابعتهولي'; return; }
+    log('قطع اتردت: ' + pktsServed + ' — CRC الساعة 0x' + (lastCrc >= 0 ? lastCrc.toString(16) : '—'));
+    await new Promise(r => setTimeout(r, 1500));
+    for (const sub of [0x12, 0x10]){
+      queue = []; await send(0xB4, new Uint8Array([sub]));
+      const end = Date.now() + 2500; let got = null;
+      while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } if (p && p.length >= 5 && p[4] === 0xB4){ got = p; break; } }
+      log('B4 ' + sub.toString(16) + ' بعد الرفع: ' + (got ? hex(got) : 'مفيش رد'));
+    }
+    await pullLog(800);
+    if (el) el.textContent = ok ? 'خلص. بص على الساعة وبعدين دوس انسخ اللوج وابعتهولي' : 'الساعة مقبلتش. دوس انسخ اللوج وابعتهولي';
+  } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
+  finally { if (btn) btn.disabled = false; SKIP_APPLY = false; }
+}
+window.storeSend = storeSend;
+(function(){
+  if (location.search.indexOf('store') < 0) return;
+  document.querySelectorAll('#card-lite button').forEach(b => { if (!['liteConnect','liteS1','liteS2','liteCopy'].includes(b.id)) b.style.display = 'none'; });
+  document.querySelectorAll('#card-lite .storeonly').forEach(b => { b.style.display = 'block'; });
+})();
 async function queryBA(){
   const btn = $('liteQBA'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
   const el = document.getElementById('liteStatus');
