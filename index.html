@@ -190,7 +190,7 @@ a{color:var(--accent)}
     <button class="primary" id="btnExact">ارفع الوش بحجم الساعة بالظبط (١٨٧٧٢٠)</button>
     <button id="btnProbe" class="ready">اسأل الساعة عن قناة الوشوش (قراءة فقط)</button>
     <button id="btnProbe74" class="ready">جرّب قناة 0x74 بطول صفر</button>
-    <button class="primary" id="btnUBG">ارفع بالطريقة الصح (UBG / 0xBB)</button>
+    <button class="primary" id="btnUBG">ارفع الوش بالطريقة الصح (ملف UBG)</button>
     <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
     <button id="btnPhotoTrials" class="ready">جرّب نسخ وش الصورة (٤ محاولات)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
@@ -1573,6 +1573,7 @@ $('btnProbe74').addEventListener('click', async () => {
 });
 
 /* ===== r=17: الطريقة الصح — حاوية UBG على الأمر 0xBB (زي التطبيق بالظبط) ===== */
+function u32le(v){ return new Uint8Array([v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]); }
 function crc16Range(a, from, to){
   let crc = 0xFEEA;
   for (let i = from; i < to; i++){
@@ -1585,7 +1586,7 @@ function segImage(bytes, kind){
   const pad = bytes.length % 4 === 0 ? 0 : 4 - (bytes.length % 4);
   const out = new Uint8Array(8 + bytes.length + pad);
   out[0] = kind; out[1] = 2; out[2] = 0; out[3] = 0;
-  out.set(u32be(bytes.length), 4);
+  out.set(u32le(bytes.length), 4);
   out.set(bytes, 8);
   if (pad) out.fill(0xFF, 8 + bytes.length);
   return out;
@@ -1604,12 +1605,12 @@ function buildUBG(){
   const out = new Uint8Array(total);
   const magic = 'UBG CODE';
   for (let i = 0; i < 8; i++) out[i] = magic.charCodeAt(i);
-  out.set(u32be(content.length + 244), 8);
+  out.set(u32le(content.length + 244), 8);
   const id = Math.floor(Date.now() / 1000) & 0x7FFFFFFF;
   const d = new Uint8Array(244);
   d[0] = 1;
-  d.set(u32be(id), 8);
-  d.set(u32be(sThumb.length), 12);
+  d.set(u32le(id), 8);
+  d.set(u32le(sThumb.length), 12);
   out.set(d, 12);
   out.set(content, 256);
   const c = crc16Range(out, 12, total - 2);
@@ -1618,48 +1619,13 @@ function buildUBG(){
   log('حاوية UBG: ' + total + ' بايت (مصغرة ' + sThumb.length + ' + خلفية ' + sBg.length + ')، id ' + id);
   return out;
 }
-async function flashBB(bytes){
-  const total = bytes.length;
-  const myCrc = crc16(bytes);
-  log('0xBB: بنعلن الطول ' + total + ' — CRC بتاعنا 0x' + myCrc.toString(16));
-  queue = []; waiters = [];
-  await send(0xBB, new Uint8Array([0x02, 0x03, 0x0D, ...u32be(total)]));
-  const end = Date.now() + 180000;
-  while (Date.now() < end){
-    let p;
-    try { p = await next(20000); } catch(e){ log('الساعة سكتت خلاص'); return false; }
-    if (!p || p[0] !== 0xFE || p[1] !== 0xEA) continue;
-    if (p[4] === 0xBA && p[5] === 0x01){ packet = p[6] | (p[7] << 8); log('حجم القطعة ' + packet); continue; }
-    if (p[4] !== 0xBB) continue;
-    log('<- ' + hex(p));
-    const last2 = (p[p.length - 2] << 8) | p[p.length - 1];
-    if (p[p.length - 4] === 0xFF && p[p.length - 3] === 0xFF){
-      log('CRC من الساعة 0x' + last2.toString(16) + ' — بتاعنا 0x' + myCrc.toString(16));
-      const ok = last2 === myCrc;
-      await send(0xBB, new Uint8Array([0x02, 0x03, 0x0D, ok ? 0 : 0xFF, ok ? 0 : 0xFF, ok ? 0 : 0xFF, ok ? 0 : 0xFF]));
-      return ok;
-    }
-    const idx = last2;
-    const start = idx * packet, stop = Math.min(start + packet, total);
-    if (start >= total){ log('طلبت قطعة بعد نهاية الملف: ' + idx); continue; }
-    for (let off = start; off < stop; off += writeSize){
-      await chr.file.writeValueWithoutResponse(bytes.subarray(off, Math.min(off + writeSize, stop)));
-      await new Promise(r => setTimeout(r, PACE_MS));
-    }
-    $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
-    log('قطعة ' + idx + ' خلصت (' + stop + '/' + total + ')');
-  }
-  log('خلص الوقت والساعة ما قفلتش');
-  return false;
-}
 async function uploadUBG(){
   const bytes = buildUBG();
   const keep = PACE_MS; PACE_MS = 14;
   let ok = false;
-  try { ok = await flashBB(bytes); } catch(e){ log('فشل: ' + e.message); }
+  try { ok = await flashSlot(bytes, 0x6E); } catch(e){ log('فشل: ' + e.message); }
   PACE_MS = keep;
-  log(ok ? '✅ الساعة قبلت الحاوية' : '❌ الحاوية ما اتحملتش');
-  if (!ok){ $('flashTxt').textContent = 'الساعة ما قبلتش الحاوية. دوس "انسخ السجل" وابعتهولي.'; return; }
+  if (!ok) return;
   await new Promise(r => setTimeout(r, 900));
   await send(0xB4, new Uint8Array([0x1D, 0x01])); log('بعتنا B4 1D 01 (نوع الوش: صورة)');
   await new Promise(r => setTimeout(r, 700));
@@ -1668,9 +1634,6 @@ async function uploadUBG(){
   await send(0x19, new Uint8Array([0x04])); log('بعتنا اعرض وش 4');
   await new Promise(r => setTimeout(r, 1200));
   await readCount('بعد الرفع');
-  try { await send(0xB4, new Uint8Array([0x12])); } catch(e){}
-  const end = Date.now() + 2500;
-  while (Date.now() < end){ try { log('<- ' + hex(await next(end - Date.now()))); } catch(e){ break; } }
   $('flashTxt').textContent = 'خلصنا. بص على الساعة: لو الوش اتغير يبقى نجحنا. ابعتلي السجل.';
 }
 $('btnUBG').addEventListener('click', async () => {
