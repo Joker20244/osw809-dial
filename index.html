@@ -111,7 +111,8 @@ a{color:var(--accent)}
   <button class="primary" id="btnS4" onclick="singleRun('contBg0')">٥ حاوية + الخلفية الأول + نوع 0</button>
   <button class="primary" id="btnS5" onclick="singleRun('bareNoLayout')">٦ خام بدون حاوية، ومن غير ما نبعت التخطيط خالص</button>
   <button class="primary" id="btnS6" onclick="singleRun('rlepad')">٧ ضغط RLE بحجم ١٨٧٧٢٠ بالظبط (حشو متساوي)</button>
-  <button class="primary" id="btnS7" onclick="singleRun('contBE2')">٩ حاوية UBG + أحمر صلب BE + نوع 2 (الأهم)</button>
+  <button class="primary" id="btnS8" onclick="singleRun('contJL')">١٠ حاوية بصيغة JieLi الحقيقية (الأهم)</button>
+  <button id="btnS7" onclick="singleRun('contBE2')">٩ حاوية UBG + أحمر صلب BE + نوع 2 (الأهم)</button>
   <button class="primary" id="btnCycle" onclick="cycleFaces()">٨ لف على الأوشوش ١-٦ (بعد أي رفعة)</button>
   <div id="diagBanner4" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز</div>
   <p class="hint">الزرار ١ مش بيرفع حاجة، بيقرا بس. لو زرار رجع بسرعة من غير أي حاجة، يبقى الساعة رفضت الحجم — ده هيبان في السجل.</p>
@@ -1726,7 +1727,51 @@ function rleBasic(cv, opt){
   }
   return buf;
 }
+
+/* JieLi 707N RGB_NO_PACK: 8x8 tiles, snake scan, RLE, 565 LE (from the app's native converter) */
+function encodeJL(cv){
+  const w = cv.width, h = cv.height;
+  const img = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  const tw = (w + 7) >> 3, th = (h + 7) >> 3, n = tw * th;
+  const table = new Uint8Array(n * 4);
+  const chunks = []; let dataLen = 0, ti = 0;
+  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++){
+    const t = new Array(64); let last = 0, k = 0;
+    for (let y = 0; y < 8; y++) for (let xi = 0; xi < 8; xi++){
+      const x = (y & 1) ? 7 - xi : xi;
+      const X = tx * 8 + x, Y = ty * 8 + y;
+      let v;
+      if (X >= w || Y >= h) v = last;
+      else { const i = (Y * w + X) * 4; v = ((img[i] >> 3) << 11) | ((img[i+1] >> 2) << 5) | (img[i+2] >> 3); }
+      t[k++] = v; last = v;
+    }
+    const out = []; let i = 0;
+    while (i < 64){
+      let j = i; while (j < 64 && t[j] === t[i]) j++;
+      if (j - i >= 2){ out.push(0x80 | (j - i), t[i] & 255, t[i] >> 8); i = j; }
+      else {
+        let q = i; while (q < 64 && !(q + 1 < 64 && t[q+1] === t[q])) q++;
+        if (q === i) q = i + 1;
+        out.push(q - i); for (let m = i; m < q; m++) out.push(t[m] & 255, t[m] >> 8);
+        i = q;
+      }
+    }
+    let bytes, e;
+    const off = n * 4 + dataLen;
+    if (out.length >= 128){
+      bytes = new Uint8Array(128); for (let m = 0; m < 64; m++){ bytes[2*m] = t[m] & 255; bytes[2*m+1] = t[m] >> 8; }
+      e = (off | 0xA0000000) >>> 0;
+    } else { bytes = Uint8Array.from(out); e = (off + out.length * 4194304) >>> 0; }
+    table[ti*4] = e & 255; table[ti*4+1] = (e >>> 8) & 255; table[ti*4+2] = (e >>> 16) & 255; table[ti*4+3] = (e >>> 24) & 255; ti++;
+    chunks.push(bytes); dataLen += bytes.length;
+  }
+  const res = new Uint8Array(n * 4 + dataLen); res.set(table, 0);
+  let p = n * 4; for (const c of chunks){ res.set(c, p); p += c.length; }
+  return res;
+}
+
 function encodeImg(cv, opt){
+  if (opt.codec === 'jl') return encodeJL(cv);
   if (opt.codec === 'rle'){
     const b = rleLine(cv, opt);
     if (b.length <= 65535) return b;
@@ -2197,7 +2242,7 @@ window.runDiag = runDiag; window.runDiag2 = runDiag2;
 /* ===== r=28: أشكال الحاوية ===== */
 function buildUBG3(bgCv, thCv, opt, avail, b1, frame){
   avail = avail || AVAIL_DEFAULT;
-  const th = (frame === 'bare' || frame === 'bare-bg') ? THUMB_H : (frame === 'nohdr') ? THUMB_H : maxThumbH(avail);
+  const th = (opt.codec === 'jl' || frame === 'bare' || frame === 'bare-bg' || frame === 'nohdr') ? THUMB_H : maxThumbH(avail);
   const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
   thc.getContext('2d').drawImage(thCv, 0, 0, THUMB_W, th);
   const thumbBytes = encodeImg(thc, opt), bgBytes = encodeImg(bgCv, opt);
@@ -2391,7 +2436,7 @@ function md5Report(bytes){
 window.md5hex = md5hex;
 
 async function singleRun(kind){
-  const ids = ['btnS7','btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
+  const ids = ['btnS8','btnS7','btnS1','btnS2','btnS3','btnS4','btnS5','btnS6','btnCycle','btnInfo'];
   const btns = ids.map(id => $(id));
   if (btns.some(b => b && b.disabled)) return;
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -2403,6 +2448,7 @@ async function singleRun(kind){
     const CTB = { codec:'raw', order:'le', flipY:false, swapRB:false, bgFirst:true };
     let bytes, desc, skipLayout = false;
     if (kind === 'bareBE'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 0, 'bare'); desc = 'خام BE بدون حاوية ١٨٧٧٢٠'; }
+    else if (kind === 'contJL'){ const JL = { codec:'jl', order:'le', flipY:false, swapRB:false, bgFirst:false }; bytes = buildUBG3(patCanvas('quad'), patCanvas('quad'), JL, avail, 2, 'container'); desc = 'حاوية UBG بصيغة JieLi الحقيقية (٨×٨ + RLE) — صورة رباعية'; }
     else if (kind === 'contBE2'){ bytes = buildUBG3(red(), red(), RAWBE, avail, 2, 'container'); desc = 'حاوية UBG + خام BE + نوع 2 (أحمر صلب)'; }
     else if (kind === 'cont0'){ bytes = buildUBG3(red(), red(), CT0, avail, 0, 'container'); desc = 'حاوية خام نوع 0'; }
     else if (kind === 'cont2'){ bytes = buildUBG3(red(), red(), CT0, avail, 2, 'container'); desc = 'حاوية خام نوع 2'; }
@@ -2472,5 +2518,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r37 */
+/* build: r38 */
 </script></body></html>
