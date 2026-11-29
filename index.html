@@ -1591,13 +1591,37 @@ function segImage(bytes, kind){
   if (pad) out.fill(0xFF, 8 + bytes.length);
   return out;
 }
-function buildUBG(){
+const AVAIL_DEFAULT = 187720;
+async function readAvail(){
+  queue = []; waiters = [];
+  try { await send(0xB4, new Uint8Array([0x26, 0x02])); } catch(e){ return null; }
+  const end = Date.now() + 2500;
+  while (Date.now() < end){
+    try {
+      const p = await next(end - Date.now());
+      if (p && p[4] === 0xB4 && p[5] === 0x26 && p[6] === 0x02 && p.length >= 12){
+        const size = ((p[7] << 24) | (p[8] << 16) | (p[9] << 8) | p[10]) >>> 0;
+        log('ميزانية الساعة: ' + size + ' بايت، أقصى عدد صور ' + p[11] + '، عندك ' + p[12]);
+        return { size: size, max: p[11], count: p[12] };
+      }
+    } catch(e){ break; }
+  }
+  log('الساعة ما ردتش على سؤال الميزانية — هنستخدم ' + AVAIL_DEFAULT);
+  return null;
+}
+function buildUBG(budget){
+  const avail = budget || AVAIL_DEFAULT;
+  const bgBytes = 240 * 296 * 2;
+  const room = avail - 258 - 16 - 1024 - bgBytes;
+  let th = THUMB_H;
+  if (room > 0) th = Math.min(THUMB_H, Math.floor((room / 2) / THUMB_W));
+  if (th < 40) th = 40;
   const src = $('preview');
   const bg = document.createElement('canvas'); bg.width = 240; bg.height = 296;
   bg.getContext('2d').drawImage(src, 0, 0, 240, 296);
-  const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H;
-  th.getContext('2d').drawImage(bg, 0, 0, THUMB_W, THUMB_H);
-  const sThumb = segImage(rgb565(th, 'be'), 0x05);
+  const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
+  thc.getContext('2d').drawImage(bg, 0, 0, THUMB_W, th);
+  const sThumb = segImage(rgb565(thc, 'be'), 0x05);
   const sBg    = segImage(rgb565(bg, 'be'), 0x05);
   const content = new Uint8Array(sThumb.length + sBg.length);
   content.set(sThumb, 0); content.set(sBg, sThumb.length);
@@ -1616,11 +1640,13 @@ function buildUBG(){
   const c = crc16Range(out, 12, total - 2);
   out[total - 2] = c & 0xFF;
   out[total - 1] = (c >> 8) & 0xFF;
-  log('حاوية UBG: ' + total + ' بايت (مصغرة ' + sThumb.length + ' + خلفية ' + sBg.length + ')، id ' + id);
+  log('حاوية UBG: ' + total + ' بايت (مصغرة ' + THUMB_W + 'x' + th + ' = ' + sThumb.length + ' + خلفية ' + sBg.length + ')، id ' + id);
+  log('الميزانية ' + avail + ' — الحاوية ' + (total <= avail ? 'جواها (فاضل ' + (avail - total) + ')' : 'أكبر منها بـ' + (total - avail)));
   return out;
 }
 async function uploadUBG(){
-  const bytes = buildUBG();
+  const av = await readAvail();
+  const bytes = buildUBG(av ? av.size : AVAIL_DEFAULT);
   const keep = PACE_MS; PACE_MS = 14;
   let ok = false;
   try { ok = await flashSlot(bytes, 0x6E); } catch(e){ log('فشل: ' + e.message); }
