@@ -78,7 +78,7 @@ a{color:var(--accent)}
   <button class="primary" id="liteConnect" style="font-size:26px;padding:22px;width:100%;margin:10px 0">اتصل بالساعة</button>
   <button class="primary" id="liteBold" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlBold')">ارفع Joker Bold</button>
   <button class="primary" id="liteFace" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlFace')">ارفع Joker</button>
-  <button id="liteLab" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="layoutLab()">جرّب أماكن الساعة (من غير رفع صورة)</button>
+  <button id="liteLab" style="font-size:20px;padding:16px;width:100%;margin:10px 0" onclick="layoutLab()">حرّك الساعة لمكانها الجديد (من غير رفع صورة)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -1059,7 +1059,7 @@ function rPlate(c, g, fill){
   const cx = (g.time[1].x + g.time[1].w + g.time[2].x) / 2;
   const cy = g.time[0].y + g.time[0].h / 2;
   c.fillStyle = rGold(c, py, py+ph);
-  [-12, 12].forEach(function(o){ c.beginPath(); c.arc(cx, cy + o, 4.2, 0, 7); c.fill(); });
+  /* r42: شيلنا نقطتين النقطتين المرسومتين — الساعة بترسم بتاعتها */
   return { py: py };
 }
 function artJoker(c, g){
@@ -1280,7 +1280,7 @@ async function uploadPhoto(kind){
 /* تخطيط الوش زي ما التطبيق بيبعته: B4 26 03 + نوع الوش + وضع العرض + رقم الصورة + لون + عناصر */
 /* المقاسات من رد الساعة نفسه (B4 26 01): الخلفية 240x296 والصورة المصغرة 140x163 */
 const THUMB_W = 140, THUMB_H = 163;
-const ELEMS = [0x03, 81, 0, 26, 0, 0x07, 105, 0, 32, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];
+const ELEMS = [0x03, 63, 0, 70, 0, 0x07, 74, 0, 76, 0, 0x01, 134, 0, 79, 0, 0x00, 134, 0, 126, 0];  /* r42: الساعة (٠٣) والتاريخ (٠٧) جوّه اللوحة */
 function layoutFor(mode, idx){
   return [0x26, 0x03, 0x01, 0x00, mode, idx, 0xFF, 0xFF, 0xFF, 0xFF].concat(ELEMS);
 }
@@ -2586,17 +2586,15 @@ async function loadArtFonts(){
 async function layoutLab(){
   const btn = $('liteLab'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
   try {
-    const els = [[0,60,10],[1,60,70],[3,60,130],[7,60,190]];
-    const L = [0x26, 0x03, 0x01, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF];
-    els.forEach(e => { L.push(e[0], e[1] & 255, e[1] >> 8, e[2] & 255, e[2] >> 8); });
-    log('=== تجربة أماكن العناصر (التخطيط بس — مفيش رفع صورة): ' + hex(new Uint8Array(L)));
+    const L = LAYOUT.slice();
+    log('=== تطبيق التخطيط الجديد (بس — مفيش رفع صورة): ' + hex(new Uint8Array(L)));
     await send(0xB4, new Uint8Array(L));
     await new Promise(r => setTimeout(r, 800));
     let f = null; try { f = await queryFace(); } catch(e){}
     await new Promise(r => setTimeout(r, 600));
     await send(0x19, new Uint8Array([f != null ? f : 4])); log('اعرض وش ' + (f != null ? f : 4));
     await pullLog(1200);
-    const el = document.getElementById('liteStatus'); if (el) el.textContent = 'خلص. بص على الساعة: اكتبلي إيه اللي ظاهر من فوق لتحت';
+    const el = document.getElementById('liteStatus'); if (el) el.textContent = 'خلص. بص على الساعة — الساعة والتاريخ لازم يبقوا جوه المستطيل الغامق';
   } catch(e){ log('خطأ: ' + e.message); const el = document.getElementById('liteStatus'); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
   finally { if (btn) btn.disabled = false; }
 }
@@ -2628,5 +2626,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r41 */
+/* build: r42 */
 </script></body></html>
