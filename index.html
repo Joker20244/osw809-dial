@@ -192,8 +192,8 @@ a{color:var(--accent)}
     <button id="btnProbe74" class="ready">جرّب قناة 0x74 بطول صفر</button>
     <button class="primary" id="btnUBG">ارفع الوش بالطريقة الصح (ملف UBG)</button>
     <div class="row" id="encRow" style="flex-wrap:wrap;gap:8px;margin-top:8px">
-      <button class="ready" id="encLE">جرّب ١: RAW LE</button>
-      <button class="ready" id="encRleB">جرّب ٢: RLE_BASIC</button>
+      <button class="ready" id="encRleB">جرّب ١: RLE_LINE (بجدول السطور)</button>
+      <button class="ready" id="encLE">جرّب ٢: RAW LE</button>
       <button class="ready" id="encRleBg">جرّب ٣: RLE + الخلفية الأول</button>
       <button class="ready" id="encRleFlip">جرّب ٤: RLE + صفوف مقلوبة</button>
       <button class="ready" id="encRleSwap">جرّب ٥: RLE + أحمر/أزرق</button>
@@ -1688,7 +1688,12 @@ function rleBasic(cv, opt){
   return buf;
 }
 function encodeImg(cv, opt){
-  if (opt.codec === 'rle') return rleLine(cv, opt);
+  if (opt.codec === 'rle'){
+    const b = rleLine(cv, opt);
+    if (b.length <= 65535) return b;
+    log('RLE كبير (' + b.length + ' بايت > 65535) — السطور مش هتتسجل، هنبعت خام');
+    return px565(cv, opt);
+  }
   if (opt.codec === 'rleb') return rleBasic(cv, opt);
   return px565(cv, opt);
 }
@@ -1787,11 +1792,11 @@ async function uploadUBG(){
   $('flashTxt').textContent = 'خلصنا. بص على الساعة: لو الوش اتغير يبقى نجحنا. ابعتلي السجل.';
 }
 const ENCS = {
+  encRleB:    { codec: 'rle', order: 'le', flipY: false, swapRB: false, bgFirst: false },
   encLE:      { codec: 'raw', order: 'le', flipY: false, swapRB: false, bgFirst: false },
-  encRleB:    { codec: 'rleb', order: 'le', flipY: false, swapRB: false, bgFirst: false },
-  encRleBg:   { codec: 'rle', order: 'le', flipY: false, swapRB: false, bgFirst: true  },
-  encRleFlip: { codec: 'rle', order: 'le', flipY: true,  swapRB: false, bgFirst: false },
-  encRleSwap: { codec: 'rle', order: 'le', flipY: false, swapRB: true,  bgFirst: false }
+  encRleBg:   { codec: 'rleb', order: 'le', flipY: false, swapRB: false, bgFirst: true  },
+  encRleFlip: { codec: 'rleb', order: 'le', flipY: true,  swapRB: false, bgFirst: false },
+  encRleSwap: { codec: 'rleb', order: 'le', flipY: false, swapRB: true,  bgFirst: false }
 };
 Object.keys(ENCS).forEach(function(id){
   const el = $(id);
@@ -1805,7 +1810,7 @@ Object.keys(ENCS).forEach(function(id){
 });
 $('btnUBG').addEventListener('click', async () => {
   $('btnUBG').disabled = true;
-  ENC = { codec: 'rle', order: 'le', flipY: false, swapRB: false, bgFirst: false };
+  ENC = { codec: 'rleb', order: 'le', flipY: false, swapRB: false, bgFirst: false };
   try { await uploadUBG(); } catch(e){ log('خطأ: ' + e.message); }
   $('btnUBG').disabled = false;
 });
@@ -2028,5 +2033,5 @@ if (location.hash === '#selftest'){
 }
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r23 */
+/* build: r25 */
 </script></body></html>
