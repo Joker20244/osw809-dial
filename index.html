@@ -188,6 +188,7 @@ a{color:var(--accent)}
     <button id="btnPhotoBold" class="ready">صورة 0x6E: خلفية Joker Bold</button>
     <button id="btnPhotoFace" class="ready">صورة 0x6E: خلفية Joker</button>
     <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
+    <button id="btnPhotoTrials" class="ready">جرّب نسخ وش الصورة (٥ محاولات)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
     <a id="dlLink" class="dlLink" style="display:none" download>نزّل الملف .bin</a>
   </div>
@@ -1108,6 +1109,42 @@ function rgb565be(cv){
   }
   return out;
 }
+function rgb565(cv, order){
+  const x = cv.getContext('2d');
+  const px = x.getImageData(0, 0, cv.width, cv.height).data;
+  const out = new Uint8Array(cv.width * cv.height * 2);
+  for (let i = 0, o = 0; i < px.length; i += 4, o += 2){
+    const v = ((px[i] >> 3) << 11) | ((px[i+1] >> 2) << 5) | (px[i+2] >> 3);
+    if (order === 'le'){ out[o] = v & 255; out[o+1] = v >> 8; }
+    else { out[o] = v >> 8; out[o+1] = v & 255; }
+  }
+  return out;
+}
+function artCanvas(kind){
+  const cfg = READY[kind] || READY.face;
+  Object.assign(state, { font: cfg.font, userFontName: null, fontSize: cfg.fs, posY: cfg.posY,
+    digitStyle: cfg.digitStyle, color: cfg.color, outline: cfg.outline, outlineColor: cfg.outlineColor,
+    plate: 0, plateAlpha: 100, plateColor: '0,0,0', scrim: 0, bright: 100, showDay: 0, showName: 0 });
+  const g = geo();
+  const art = document.createElement('canvas'); art.width = 240; art.height = 296;
+  cfg.art(art.getContext('2d'), g);
+  return art;
+}
+function photoPayload(kind, opt){
+  opt = opt || {};
+  const art = artCanvas(kind);
+  let bytes = rgb565(art, opt.enc || 'be');
+  if (opt.thumb){
+    const tw = 120, th = 148;
+    const t = document.createElement('canvas'); t.width = tw; t.height = th;
+    t.getContext('2d').drawImage(art, 0, 0, tw, th);
+    const tb = rgb565(t, opt.enc || 'be');
+    const all = new Uint8Array(bytes.length + tb.length);
+    all.set(bytes, 0); all.set(tb, bytes.length);
+    bytes = all;
+  }
+  return bytes;
+}
 function photoBackground(kind){
   const cfg = READY[kind] || READY.face;
   Object.assign(state, { font: cfg.font, userFontName: null, fontSize: cfg.fs, posY: cfg.posY,
@@ -1119,7 +1156,7 @@ function photoBackground(kind){
   return rgb565be(art);
 }
 async function uploadPhoto(kind){
-  const bg = photoBackground(kind);
+  const bg = photoPayload(kind, { enc: 'be' });
   $('flashTxt').textContent = 'بنرفع الخلفية على 0x6E (' + Math.round(bg.length/1024) + ' كيلو)...';
   log('خلفية RGB565: ' + bg.length + ' بايت، CRC ' + crc16(bg).toString(16));
   const ok = await flashSlot(bg, 0x6E);
@@ -1133,6 +1170,33 @@ async function uploadPhoto(kind){
   return ok;
 }
 
+const PHOTO_TRIALS = [
+  { name: 'RGB565 BE + B4 19 01 + عرض ٦', enc: 'be', thumb: false, post: [[0x19, 1]] },
+  { name: 'RGB565 BE + صورة مصغرة + B4 19 01', enc: 'be', thumb: true, post: [[0x19, 1]] },
+  { name: 'RGB565 LE + B4 19 01', enc: 'le', thumb: false, post: [[0x19, 1]] },
+  { name: 'RGB565 BE + B4 11 00 + B4 19 01', enc: 'be', thumb: false, post: [[0x11, 0], [0x19, 1]] },
+  { name: 'RGB565 BE بدون أي أوامر بعدها', enc: 'be', thumb: false, post: [] }
+];
+async function photoTrial(kind, t){
+  log('=== وش الصورة: ' + t.name);
+  const bytes = photoPayload(kind, t);
+  log('الحجم ' + bytes.length + ' بايت، CRC ' + crc16(bytes).toString(16));
+  try {
+    await flashSlot(bytes, 0x6E);
+  } catch(e){ log('فشل الرفع: ' + e.message); return false; }
+  await new Promise(r => setTimeout(r, 1200));
+  for (const [sub, val] of t.post){
+    if (sub === 0x19) await send(0xB4, new Uint8Array([0x19, val]));
+    else if (sub === 0x11) await send(0xB4, new Uint8Array([0x11, val, 0, 0, 0]));
+    await new Promise(r => setTimeout(r, 500));
+    log('بعتنالها B4 ' + sub.toString(16) + ' ' + val);
+  }
+  await send(0x19, new Uint8Array([0x06]));
+  await new Promise(r => setTimeout(r, 1500));
+  const now = await queryFace();
+  log('الوش الحالي بعد المحاولة: ' + now);
+  return true;
+}
 const TRIALS = [
   { name: 'slot 0x6E', slot: 0x6E, pad: false, pre: null },
   { name: 'slot 0x74 مع حجم مضاعف 8192', slot: 0x74, pad: true, pre: null },
@@ -1192,6 +1256,15 @@ $('btnPhotoFace').addEventListener('click', async () => {
   $('btnPhotoFace').disabled = true;
   try { await uploadPhoto('face'); } catch(e){ log('فشل: ' + e.message); $('btnTry').style.display = 'block'; }
   $('btnPhotoFace').disabled = false;
+});
+$('btnPhotoTrials').addEventListener('click', async () => {
+  $('btnPhotoTrials').disabled = true;
+  for (const t of PHOTO_TRIALS){
+    await photoTrial('bold', t);
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  $('btnPhotoTrials').disabled = false;
+  $('flashTxt').textContent = 'خلصت الخمس محاولات — قولّي الساعة عرضت إيه في كل واحدة.';
 });
 $('btnShow6').addEventListener('click', async () => {
   try { await send(0x19, new Uint8Array([0x06])); log('طلبنا عرض وش ٦'); setTimeout(queryFace, 1200); }
