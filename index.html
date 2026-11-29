@@ -664,11 +664,6 @@ async function writeChunks(bytes, total){
       continue;
     }
     if (op !== activeSlot) continue;
-    if (p.length === 9 && p[5] === 0xFF && p[6] === 0xFF && (p[7] || p[8])){
-      const code = ((p[7] << 8) | p[8]).toString(16);
-      log('الساعة رفضت الإعلان عن الملف، كود 0x' + code);
-      return { rejected: true, code: code };
-    }
     if (p[3] === 0x07){
       const idx = (p[5] << 8) | p[6];
       const start = idx * packet, stop = Math.min(start + packet, bytes.length);
@@ -700,6 +695,13 @@ async function flashSlot(bytes, slot){
   try { return await flash(bytes); } finally { activeSlot = keep; }
 }
 async function flash(bytes){
+  if (activeSlot === 0x6E && bytes.length % packet !== 0){
+    const n = Math.ceil(bytes.length / packet) * packet;
+    const padded = new Uint8Array(n);
+    padded.set(bytes, 0);
+    log('بندفّن الخلفية لـ ' + n + ' بايت (مضاعف ' + packet + ') بأصفار');
+    bytes = padded;
+  }
   const total = bytes.length;
   const myCrc = crc16(bytes);
   $('flashTxt').textContent = 'بنرفع ' + Math.round(total/1024) + ' كيلو...';
@@ -721,7 +723,7 @@ async function flash(bytes){
           log('CRC بتاعنا 0x' + myCrc.toString(16).padStart(4,'0') + ' — بتاع الساعة 0x' + r.crc.toString(16).padStart(4,'0') + (ok ? ' (متطابق)' : ' (مختلف)'));
           await send(activeSlot, new Uint8Array([0,0,0,0]));
           if (!ok){
-            log('تحذير: CRC مختلف. بنكمل زي dawfu (بتبعت 0000 وبتكمل الرفع). لو الواجهة طلعت غلط: ارجع لواجهة أصلية.');
+            log('تحذير: CRC مختلف (بتاعنا 0x' + myCrc.toString(16) + '، بتاع الساعة 0x' + r.crc.toString(16) + '). بنبعت 0000 ونكمل زي dawfu.');
             $('flashTxt').textContent = 'اترفع، بس الـ CRC مش متطابق — بص على الساعة.';
           }
           await new Promise(res => setTimeout(res, 1200));
