@@ -512,6 +512,7 @@ const SVC = 0xfeea, CH_CMD = 0xfee2, CH_FILE = 0xfee6, CH_NOTI = 0xfee3;
 const SLOT_GALLERY = 0x74, APPLY_GALLERY = 0x0d;
 let dev = null, srv = null, chr = {}, mtu20 = false, chunk = 244, packet = 244, writeSize = 244;
 let waiters = [], queue = [], seenFace = null, PACE_MS = 8;
+let pktsServed = 0, lastCrc = -1;
 
 function log(msg){
   const el = $('log');
@@ -683,12 +684,14 @@ async function writeChunks(bytes, total){
         if (writeSize > 20) await new Promise(r => setTimeout(r, PACE_MS));
       }
       if (PACE_MS > 8) await new Promise(r => setTimeout(r, 30));
+      pktsServed++;
       $('prog').style.width = Math.min(100, Math.round(stop * 100 / total)) + '%';
       return { done: false, stop };
     }
     if (p[3] === 0x09){
       const raw = (((p[5] << 24) | (p[6] << 16) | (p[7] << 8) | p[8]) >>> 0);
-      log('الساعة بعتت CRC خام 0x' + raw.toString(16).padStart(8,'0') + ' — كـ16 بت 0x' + (raw & 0xFFFF).toString(16).padStart(4,'0'));
+      lastCrc = raw & 0xFFFF;
+      log('الساعة بعتت CRC خام 0x' + raw.toString(16).padStart(8,'0') + ' — كـ16 بت 0x' + lastCrc.toString(16).padStart(4,'0'));
       return { done: true, crc: raw & 0xFFFF, raw: raw };
     }
   }
@@ -722,6 +725,11 @@ async function flash(bytes){
           const ok = r.crc === myCrc;
           log('CRC بتاعنا 0x' + myCrc.toString(16).padStart(4,'0') + ' — بتاع الساعة 0x' + r.crc.toString(16).padStart(4,'0') + (ok ? ' (متطابق)' : ' (مختلف)'));
           await send(activeSlot, new Uint8Array([0,0,0,0]));
+          if (pktsServed === 0){
+            log('الساعة ردت على الإعلان بس مطلبتش ولا قطعة — يعني رفضت الحجم');
+            $('flashTxt').textContent = 'الساعة رفضت الحجم ده.';
+            return false;
+          }
           if (!ok){
             log('تحذير: CRC مختلف (بتاعنا 0x' + myCrc.toString(16) + '، بتاع الساعة 0x' + r.crc.toString(16) + '). بنبعت 0000 ونكمل زي dawfu.');
             $('flashTxt').textContent = 'اترفع، بس الـ CRC مش متطابق — بص على الساعة.';
@@ -1609,13 +1617,16 @@ async function readAvail(){
   log('الساعة ما ردتش على سؤال الميزانية — هنستخدم ' + AVAIL_DEFAULT);
   return null;
 }
-function buildUBG(budget){
-  const avail = budget || AVAIL_DEFAULT;
+function maxThumbH(avail){
   const bgBytes = 240 * 296 * 2;
   const room = avail - 258 - 16 - 1024 - bgBytes;
   let th = THUMB_H;
   if (room > 0) th = Math.min(THUMB_H, Math.floor((room / 2) / THUMB_W));
-  if (th < 40) th = 40;
+  return Math.max(40, th);
+}
+function buildUBG(avail, th){
+  avail = avail || AVAIL_DEFAULT;
+  th = th || maxThumbH(avail);
   const src = $('preview');
   const bg = document.createElement('canvas'); bg.width = 240; bg.height = 296;
   bg.getContext('2d').drawImage(src, 0, 0, 240, 296);
@@ -1646,12 +1657,28 @@ function buildUBG(budget){
 }
 async function uploadUBG(){
   const av = await readAvail();
-  const bytes = buildUBG(av ? av.size : AVAIL_DEFAULT);
-  const keep = PACE_MS; PACE_MS = 14;
-  let ok = false;
-  try { ok = await flashSlot(bytes, 0x6E); } catch(e){ log('فشل: ' + e.message); }
-  PACE_MS = keep;
-  if (!ok) return;
+  const avail = av ? av.size : AVAIL_DEFAULT;
+  const h1 = maxThumbH(avail);
+  const ladder = [h1];
+  if (h1 > 120) ladder.push(120);
+  if (h1 > 80) ladder.push(80);
+  const keep = PACE_MS;
+  for (let i = 0; i < ladder.length; i++){
+    log('=== محاولة ' + (i + 1) + ' من ' + ladder.length + ' (مصغرة ' + THUMB_W + 'x' + ladder[i] + ')');
+    pktsServed = 0; lastCrc = -1;
+    const bytes = buildUBG(avail, ladder[i]);
+    PACE_MS = 14;
+    try { await flashSlot(bytes, 0x6E); } catch(e){ log('فشل الرفع: ' + e.message); }
+    PACE_MS = keep;
+    if (pktsServed > 0) break;
+    log('الساعة رفضت الحجم على طول (كود ' + lastCrc + ') — بنجرب حجم أصغر');
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  if (pktsServed === 0){
+    $('flashTxt').textContent = 'الساعة رفضت كل الأحجام. دوس "انسخ السجل" وابعتهولي.';
+    log('خلاص — الساعة رفضت كل الأحجام اللي جربناها');
+    return;
+  }
   await new Promise(r => setTimeout(r, 900));
   await send(0xB4, new Uint8Array([0x1D, 0x01])); log('بعتنا B4 1D 01 (نوع الوش: صورة)');
   await new Promise(r => setTimeout(r, 700));
