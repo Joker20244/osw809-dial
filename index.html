@@ -104,8 +104,12 @@ a{color:var(--accent)}
 <section class="card" id="card-diag">
   <h2><span class="num">★</span> اختبار الألوان (تشخيص)</h2>
   <p class="hint">دوس الزرار مرة واحدة وبص على الساعة. الصفحة هتغيّر الصورة ٨ مرات لوحدها، وكل مرة هتقولك في الشريط تحت اسم الاختبار.</p>
-  <button class="primary" id="btnDiag">شغّل اختبار الألوان (٨ خطوات)</button>
+  <button class="primary" id="btnDiag" onclick="runDiag()">شغّل اختبار الألوان (٨ خطوات)</button>
   <div id="diagBanner" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز — دوس الزرار</div>
+  <hr style="border:0; border-top:1px solid #2c3a4f; margin:18px 0">
+  <p class="hint">الاختبار التاني: نفس الألوان بس على الترميزات التانية (بدون ضغط / ضغط قديم / ضغط بجدول). ٩ خطوات.</p>
+  <button class="primary" id="btnDiag2" onclick="runDiag2()">شغّل اختبار الترميزات (٩ خطوات)</button>
+  <div id="diagBanner2" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز — دوس الزرار</div>
   <p class="hint">مهم: متلمسش حاجة والساعة على إيدك. لو الشاشة بقت لون واحد، ده معناه إن الترميز صح. لو فضلت ضوضاء، ده معناه إن الساعة مش فاهمة الترميز.</p>
 </section>
 
@@ -2097,7 +2101,9 @@ function buildUBG2(bgCv, thCv, opt, avail, b1){
   return out;
 }
 const RAWLE = { codec:'raw',  order:'le', flipY:false, swapRB:false, bgFirst:false };
+const RAWBE = { codec:'raw',  order:'be', flipY:false, swapRB:false, bgFirst:false };
 const RLEB  = { codec:'rleb', order:'le', flipY:false, swapRB:false, bgFirst:false };
+const RLEL  = { codec:'rle',  order:'le', flipY:false, swapRB:false, bgFirst:false };
 const DIAG_STEPS = [
   ['أحمر صلب — RAW LE',            'red',   'red',    RAWLE, 2],
   ['أخضر صلب — RAW LE',            'green', 'green',  RAWLE, 2],
@@ -2108,25 +2114,35 @@ const DIAG_STEPS = [
   ['أرباع — بايت النوع 0 — RAW LE',       'quad', 'yellow', RAWLE, 0],
   ['أرباع — RLE_BASIC',                   'quad', 'yellow', RLEB, 2]
 ];
-function diagBanner(t){ const b = $('diagBanner'); if (b) b.textContent = t; }
-async function runDiag(){
-  const btn = $('btnDiag');
+const DIAG2_STEPS = [
+  ['أحمر صلب — RAW LE — نوع 0',           'red',   'red',    RAWLE, 0],
+  ['أخضر صلب — RAW LE — نوع 0',           'green', 'green',  RAWLE, 0],
+  ['أزرق صلب — RAW LE — نوع 0',           'blue',  'blue',   RAWLE, 0],
+  ['أرباع ملوّنة — RAW LE — نوع 0',        'quad',  'yellow', RAWLE, 0],
+  ['أرباع ملوّنة — RAW BE — نوع 0',        'quad',  'yellow', RAWBE, 0],
+  ['أحمر صلب — RLE_BASIC — نوع 2',        'red',   'red',    RLEB, 2],
+  ['أخضر صلب — RLE_BASIC — نوع 2',        'green', 'green',  RLEB, 2],
+  ['أحمر صلب — RLE_LINE — نوع 1',         'red',   'red',    RLEL, 1],
+  ['أرباع ملوّنة — RLE_LINE — نوع 1',      'quad',  'yellow', RLEL, 1]
+];
+async function runSweep(steps, btnId, bannerId){
+  const btn = $(btnId);
+  const ban = t => { const b = $(bannerId); if (b) b.textContent = t; };
   if (btn && btn.disabled) return;
   if (btn) btn.disabled = true;
   try {
     const av = await readAvail();
     const avail = av ? av.size : AVAIL_DEFAULT;
-    diagBanner('بنجهّز الساعة...');
+    ban('بنجهّز الساعة...');
     try { await send(0xB4, new Uint8Array([0x1D, 0x01])); } catch(e){}
     await new Promise(r => setTimeout(r, 500));
     try { await send(0xB4, new Uint8Array(LAYOUT)); } catch(e){}
     await new Promise(r => setTimeout(r, 700));
     const keep = PACE_MS;
-    for (let i = 0; i < DIAG_STEPS.length; i++){
-      const st = DIAG_STEPS[i];
-      const n = i + 1;
-      diagBanner('الخطوة ' + n + ' من ' + DIAG_STEPS.length + ' — ' + st[0]);
-      log('=== اختبار ' + n + '/8: ' + st[0] + ' (بايت النوع ' + st[4] + ')');
+    for (let i = 0; i < steps.length; i++){
+      const st = steps[i], n = i + 1;
+      ban('الخطوة ' + n + ' من ' + steps.length + ' — ' + st[0]);
+      log('=== اختبار ' + n + '/' + steps.length + ': ' + st[0] + ' (نوع الضغط ' + st[4] + ')');
       pktsServed = 0; lastCrc = -1;
       const bytes = buildUBG2(patCanvas(st[1]), patCanvas(st[2]), st[3], avail, st[4]);
       PACE_MS = 14;
@@ -2135,19 +2151,22 @@ async function runDiag(){
       if (pktsServed === 0) log('  الساعة رفضت الحجم (كود ' + lastCrc + ')');
       await new Promise(r => setTimeout(r, 700));
       try { await send(0x19, new Uint8Array([0x04])); } catch(e){}
-      diagBanner('الخطوة ' + n + ' — ' + st[0] + ' — بص على الساعة دلوقتي');
+      ban('الخطوة ' + n + ' — ' + st[0] + ' — بص على الساعة دلوقتي');
       await new Promise(r => setTimeout(r, 6000));
     }
-    diagBanner('خلصت الـ ٨ خطوات — الساعة دلوقتي على آخر صورة. ابعتلي اللي شفته.');
-    log('خلصت اختبارات الألوان');
+    ban('خلصت — الساعة دلوقتي على آخر صورة. قولّي اللي شفته.');
+    log('خلصت اختبارات ' + steps.length + ' خطوة');
   } catch(e){
-    diagBanner('حصل خطأ: ' + e.message);
+    ban('حصل خطأ: ' + e.message);
     log('خطأ في الاختبار: ' + e.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
+function runDiag(){ return runSweep(DIAG_STEPS, 'btnDiag', 'diagBanner'); }
+function runDiag2(){ return runSweep(DIAG2_STEPS, 'btnDiag2', 'diagBanner2'); }
+window.runDiag = runDiag; window.runDiag2 = runDiag2;
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r26 */
+/* build: r27 */
 </script></body></html>
