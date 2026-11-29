@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>خلفية ساعة أوريمو</title>
+<title>خلفية ساعة أوريمو r51</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Cairo:wght@400;700;900&family=Amiri&family=Tajawal:wght@400;700&family=Almarai:wght@400;700&family=Noto+Kufi+Arabic:wght@400;700&display=swap" rel="stylesheet">
@@ -94,6 +94,7 @@ a{color:var(--accent)}
   <button id="liteW1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(18757)">اعرض الوش الرسمي (بعد اختبار ٣)</button>
   <button id="liteS4" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('c2')">اختبار ٤: ابعت وش جوكر MoYoung (٩٧٬١١٩ بايت)</button>
   <button id="liteW2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(9999)">اعرض وش جوكر (بعد اختبار ٤)</button>
+  <div style="text-align:center;font-size:14px;opacity:.7">نسخة r51</div>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -2723,7 +2724,7 @@ async function storeSend(which){
     if (bytes.length !== info.len || bytes[0] !== info.hdr){ log('⛔ الملف مش مظبوط (' + bytes.length + ' بايت). مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الملف غلط. مفيش حاجة اتبعتت'; return; }
     if (!confirm('هتبعت ' + info.name + ' للساعة. لو حصلت مشكلة الساعة ترجع بالأمر ١٩ من التطبيق. تكمل؟')) return;
     if (btn) btn.disabled = true;
-    log('=== اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
+    log('[نسخة r51] === اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
     if (el) el.textContent = 'بترفع... استنى ومتلمسش حاجة';
     pktsServed = 0; lastCrc = -1; CRC_BAD = false;
     let faceBefore = null; try { faceBefore = await queryFace(); log('الوش الحالي قبل الرفع (0x29): ' + faceBefore); } catch(e){}
