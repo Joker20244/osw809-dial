@@ -1258,6 +1258,42 @@ async function setPhotoSel(mode, idx){
   await new Promise(r => setTimeout(r, 700));
   await showFace(0x04);
 }
+async function scanPhotos(){
+  queue = []; waiters = [];
+  await send(0xB4, new Uint8Array([0x26, 0x02]));
+  let count = 0, max = 0;
+  const end = Date.now() + 2500;
+  while (Date.now() < end){
+    try {
+      const p = await next(end - Date.now());
+      if (p && p[4] === 0xB4 && p[5] === 0x26 && p[6] === 0x02){
+        log('رد السعة: ' + hex(p));
+        max = p[p.length - 2]; count = p[p.length - 1];
+        break;
+      }
+    } catch(e){ break; }
+  }
+  log('عدد الصور في الساعة: ' + count + ' (الحد الأقصى ' + max + ')');
+  const top = count > 0 ? Math.min(count, 6) : 5;
+  for (let i = 0; i < top; i++){
+    log('--- بنعرض صورة رقم ' + i);
+    await send(0xB4, new Uint8Array(layoutFor(0x00, i)));
+    await new Promise(r => setTimeout(r, 400));
+    await send(0x19, new Uint8Array([0x04]));
+    await new Promise(r => setTimeout(r, 2200));
+  }
+  log('--- وضع تبديل الصور (بيقلب بين كل الصور)');
+  await send(0xB4, new Uint8Array(layoutFor(0x01, 0x00)));
+  await new Promise(r => setTimeout(r, 400));
+  await send(0x19, new Uint8Array([0x04]));
+  await new Promise(r => setTimeout(r, 12000));
+  log('--- بنقرأ التخطيط اللي الساعة شايلاه');
+  queue = []; waiters = [];
+  await send(0xB4, new Uint8Array([0x26, 0x06]));
+  try { const p = await next(2500); log('تخطيط الساعة: ' + hex(p)); } catch(e){ log('مفيش رد'); }
+  try { log('الوش الحالي: ' + await queryFace()); } catch(e){}
+  log('خلصنا — قولي شفت صورتك امتى');
+}
 async function readFaceInfo(){
   const reads = [['B4 07', [0x07]], ['B4 10', [0x10]], ['B4 12', [0x12]], ['B4 14', [0x14]],
     ['B4 15', [0x15]], ['B4 16 01', [0x16, 0x01]], ['B4 1A', [0x1A]], ['B4 1C', [0x1C]],
@@ -1417,6 +1453,7 @@ $('btnPhotoFace').addEventListener('click', async () => {
     bar2.appendChild(b);
   };
   mk('ارفع الخلفية بالمقاس الصح + اعرض وش ٤', uploadFullPhoto);
+  mk('اعرض صورتي (يدور على صور الساعة)', scanPhotos);
   mk('الصورة رقم ٣', async function(){ await setPhotoSel(0x00, 0x03); });
   mk('اقرأ معلومات الوش (قراءة فقط)', readFaceInfo);
   mk('اعرض الوش ٤', async function(){ await showFace(0x04); });
