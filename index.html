@@ -2174,7 +2174,7 @@ window.runDiag = runDiag; window.runDiag2 = runDiag2;
 /* ===== r=28: أشكال الحاوية ===== */
 function buildUBG3(bgCv, thCv, opt, avail, b1, frame){
   avail = avail || AVAIL_DEFAULT;
-  const th = (frame === 'nohdr') ? 150 : maxThumbH(avail);
+  const th = (frame === 'bare' || frame === 'bare-bg') ? THUMB_H : (frame === 'nohdr') ? 150 : maxThumbH(avail);
   const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
   thc.getContext('2d').drawImage(thCv, 0, 0, THUMB_W, th);
   const thumbBytes = encodeImg(thc, opt), bgBytes = encodeImg(bgCv, opt);
@@ -2246,7 +2246,7 @@ async function runDiag3(){
       PACE_MS = keep;
       if (pktsServed === 0) log('  الساعة رفضت الحجم (كود ' + lastCrc + ')');
       await new Promise(r => setTimeout(r, 700));
-      try { await send(0x19, new Uint8Array([0x04])); } catch(e){}
+      try { await send(0x19, new Uint8Array([(st[5] === 'bare' || st[5] === 'bare-bg') ? 0x0d : 0x04])); } catch(e){}
       ban('الخطوة ' + n + ' — ' + st[0] + ' — بص على الساعة دلوقتي');
       await new Promise(r => setTimeout(r, 6000));
     }
@@ -2259,5 +2259,5 @@ window.runDiag3 = runDiag3;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r28 */
+/* build: r29 */
 </script></body></html>
