@@ -185,6 +185,9 @@ a{color:var(--accent)}
     <button class="ready" data-kind="bold">جهّز وش جاهز: Joker Bold</button>
     <button class="ready" data-kind="face">جهّز وش جاهز: Joker</button>
     <button class="ready" data-kind="test">وش فاضي للاختبار (أصغر ملف)</button>
+    <button id="btnPhotoBold" class="ready">صورة 0x6E: خلفية Joker Bold</button>
+    <button id="btnPhotoFace" class="ready">صورة 0x6E: خلفية Joker</button>
+    <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
     <a id="dlLink" class="dlLink" style="display:none" download>نزّل الملف .bin</a>
   </div>
@@ -1092,6 +1095,42 @@ function buildReady(kind){
   link.style.display = 'block';
   renderPreview();
 }
+/* ---------- وش الصورة (slot 0x6E): خلفية RGB565 big-endian ---------- */
+function rgb565be(cv){
+  const x = cv.getContext('2d');
+  const px = x.getImageData(0, 0, cv.width, cv.height).data;
+  const out = new Uint8Array(cv.width * cv.height * 2);
+  for (let i = 0, o = 0; i < px.length; i += 4, o += 2){
+    const v = ((px[i] >> 3) << 11) | ((px[i+1] >> 2) << 5) | (px[i+2] >> 3);
+    out[o] = v >> 8; out[o+1] = v & 255;
+  }
+  return out;
+}
+function photoBackground(kind){
+  const cfg = READY[kind] || READY.face;
+  Object.assign(state, { font: cfg.font, userFontName: null, fontSize: cfg.fs, posY: cfg.posY,
+    digitStyle: cfg.digitStyle, color: cfg.color, outline: cfg.outline, outlineColor: cfg.outlineColor,
+    plate: 0, plateAlpha: 100, plateColor: '0,0,0', scrim: 0, bright: 100, showDay: 0, showName: 0 });
+  const g = geo();
+  const art = document.createElement('canvas'); art.width = 240; art.height = 296;
+  cfg.art(art.getContext('2d'), g);
+  return rgb565be(art);
+}
+async function uploadPhoto(kind){
+  const bg = photoBackground(kind);
+  $('flashTxt').textContent = 'بنرفع الخلفية على 0x6E (' + Math.round(bg.length/1024) + ' كيلو)...';
+  log('خلفية RGB565: ' + bg.length + ' بايت، CRC ' + crc16(bg).toString(16));
+  const ok = await flashSlot(bg, 0x6E);
+  if (ok){
+    await new Promise(r => setTimeout(r, 1500));
+    await send(0x19, new Uint8Array([0x06]));
+    log('طلبنا عرض الوش ٦ (وش الصورة)');
+    setTimeout(queryFace, 1500);
+    $('flashTxt').textContent = 'الخلفية اترفعت. لو الساعة ما عرضتهاش، جرّب "اعرض وش ٦".';
+  }
+  return ok;
+}
+
 const TRIALS = [
   { name: 'slot 0x6E', slot: 0x6E, pad: false, pre: null },
   { name: 'slot 0x74 مع حجم مضاعف 8192', slot: 0x74, pad: true, pre: null },
@@ -1142,6 +1181,20 @@ async function runTrials(){
   }
   $('flashTxt').textContent = 'كل التجارب اترفضت — ابعتلي السجل.';
 }
+$('btnPhotoBold').addEventListener('click', async () => {
+  $('btnPhotoBold').disabled = true;
+  try { await uploadPhoto('bold'); } catch(e){ log('فشل: ' + e.message); $('btnTry').style.display = 'block'; }
+  $('btnPhotoBold').disabled = false;
+});
+$('btnPhotoFace').addEventListener('click', async () => {
+  $('btnPhotoFace').disabled = true;
+  try { await uploadPhoto('face'); } catch(e){ log('فشل: ' + e.message); $('btnTry').style.display = 'block'; }
+  $('btnPhotoFace').disabled = false;
+});
+$('btnShow6').addEventListener('click', async () => {
+  try { await send(0x19, new Uint8Array([0x06])); log('طلبنا عرض وش ٦'); setTimeout(queryFace, 1200); }
+  catch(e){ log('فشل العرض: ' + e.message); }
+});
 $('btnTry').addEventListener('click', async () => {
   $('btnTry').disabled = true;
   try { await runTrials(); } catch(e){ log('خطأ في التجارب: ' + e.message); }
