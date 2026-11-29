@@ -110,6 +110,10 @@ a{color:var(--accent)}
   <p class="hint">الاختبار التاني: نفس الألوان بس على الترميزات التانية (بدون ضغط / ضغط قديم / ضغط بجدول). ٩ خطوات.</p>
   <button class="primary" id="btnDiag2" onclick="runDiag2()">شغّل اختبار الترميزات (٩ خطوات)</button>
   <div id="diagBanner2" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز — دوس الزرار</div>
+  <hr style="border:0; border-top:1px solid #2c3a4f; margin:18px 0">
+  <p class="hint">الاختبار التالت: شكل الحاوية نفسها (بغلاف / بدون غلاف / ترتيب المقاطع). ٧ خطوات.</p>
+  <button class="primary" id="btnDiag3" onclick="runDiag3()">شغّل اختبار الحاوية (٧ خطوات)</button>
+  <div id="diagBanner3" style="margin-top:12px; padding:14px; border-radius:12px; background:#1b2230; border:1px solid #2c3a4f; text-align:center; font-size:18px; font-weight:700">جاهز — دوس الزرار</div>
   <p class="hint">مهم: متلمسش حاجة والساعة على إيدك. لو الشاشة بقت لون واحد، ده معناه إن الترميز صح. لو فضلت ضوضاء، ده معناه إن الساعة مش فاهمة الترميز.</p>
 </section>
 
@@ -2167,6 +2171,93 @@ function runDiag(){ return runSweep(DIAG_STEPS, 'btnDiag', 'diagBanner'); }
 function runDiag2(){ return runSweep(DIAG2_STEPS, 'btnDiag2', 'diagBanner2'); }
 window.runDiag = runDiag; window.runDiag2 = runDiag2;
 
+/* ===== r=28: أشكال الحاوية ===== */
+function buildUBG3(bgCv, thCv, opt, avail, b1, frame){
+  avail = avail || AVAIL_DEFAULT;
+  const th = (frame === 'nohdr') ? 150 : maxThumbH(avail);
+  const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
+  thc.getContext('2d').drawImage(thCv, 0, 0, THUMB_W, th);
+  const thumbBytes = encodeImg(thc, opt), bgBytes = encodeImg(bgCv, opt);
+  const withHdr = frame !== 'bare' && frame !== 'nohdr';
+  const sThumb = withHdr ? segImage2(thumbBytes, 0x05, b1) : thumbBytes;
+  const sBg    = withHdr ? segImage2(bgBytes, 0x05, b1) : bgBytes;
+  if (frame === 'lenbe' && withHdr){
+    /* طول المقطع بالعكس: big-endian */
+    const be = (arr, len) => { arr[4]=(len>>>24)&255; arr[5]=(len>>>16)&255; arr[6]=(len>>>8)&255; arr[7]=len&255; return arr; };
+    be(sThumb, thumbBytes.length); be(sBg, bgBytes.length);
+  }
+  const bgFirst = frame === 'bare-bg' || opt.bgFirst;
+  const content = new Uint8Array(sThumb.length + sBg.length);
+  const first = bgFirst ? sBg : sThumb, second = bgFirst ? sThumb : sBg;
+  content.set(first, 0); content.set(second, first.length);
+  if (frame === 'bare'){ log('  بدون حاوية: ' + content.length + ' بايت'); return content; }
+  const total = content.length + 258;
+  const out = new Uint8Array(total);
+  const magic = 'UBG CODE';
+  for (let i = 0; i < 8; i++) out[i] = magic.charCodeAt(i);
+  out.set(u32le(content.length + 244), 8);
+  const id = Math.floor(Date.now() / 1000) & 0x7FFFFFFF;
+  const d = new Uint8Array(244);
+  d[0] = 1;
+  d.set(u32le(id), 8);
+  d.set(u32le(first.length), 12);
+  out.set(d, 12);
+  out.set(content, 256);
+  if (frame !== 'nocrc'){
+    const c = crc16Range(out, 12, total - 2);
+    out[total - 2] = c & 0xFF;
+    out[total - 1] = (c >> 8) & 0xFF;
+  }
+  log('  حاوية (' + frame + '): ' + total + ' بايت');
+  return out;
+}
+const DIAG3_STEPS = [
+  ['خام بدون حاوية — خلفية ثم مصغرة', 'quad', 'yellow', RAWLE, 2, 'bare'],
+  ['خام بدون حاوية — مصغرة ثم خلفية', 'quad', 'yellow', RAWLE, 2, 'bare-bg'],
+  ['حاوية كاملة — زي النسخة اللي قبلها', 'quad', 'yellow', RAWLE, 2, 'container'],
+  ['حاوية بدون رأس المقطع', 'quad', 'yellow', RAWLE, 2, 'nohdr'],
+  ['حاوية بطول مقطع big-endian', 'quad', 'yellow', RAWLE, 2, 'lenbe'],
+  ['حاوية بدون CRC', 'quad', 'yellow', RAWLE, 2, 'nocrc'],
+  ['حاوية كاملة + نوع الضغط 0', 'quad', 'yellow', RAWLE, 0, 'container']
+];
+async function runDiag3(){
+  const steps = DIAG3_STEPS;
+  const btn = $('btnDiag3');
+  const ban = t => { const b = $('diagBanner3'); if (b) b.textContent = t; };
+  if (btn && btn.disabled) return;
+  if (btn) btn.disabled = true;
+  try {
+    const av = await readAvail();
+    const avail = av ? av.size : AVAIL_DEFAULT;
+    ban('بنجهّز الساعة...');
+    try { await send(0xB4, new Uint8Array([0x1D, 0x01])); } catch(e){}
+    await new Promise(r => setTimeout(r, 500));
+    try { await send(0xB4, new Uint8Array(LAYOUT)); } catch(e){}
+    await new Promise(r => setTimeout(r, 700));
+    const keep = PACE_MS;
+    for (let i = 0; i < steps.length; i++){
+      const st = steps[i], n = i + 1;
+      ban('الخطوة ' + n + ' من ' + steps.length + ' — ' + st[0]);
+      log('=== اختبار حاوية ' + n + '/' + steps.length + ': ' + st[0]);
+      pktsServed = 0; lastCrc = -1;
+      const bytes = buildUBG3(patCanvas(st[1]), patCanvas(st[2]), st[3], avail, st[4], st[5]);
+      PACE_MS = 14;
+      try { await flashSlot(bytes, 0x6E); } catch(e){ log('  فشل الرفع: ' + e.message); }
+      PACE_MS = keep;
+      if (pktsServed === 0) log('  الساعة رفضت الحجم (كود ' + lastCrc + ')');
+      await new Promise(r => setTimeout(r, 700));
+      try { await send(0x19, new Uint8Array([0x04])); } catch(e){}
+      ban('الخطوة ' + n + ' — ' + st[0] + ' — بص على الساعة دلوقتي');
+      await new Promise(r => setTimeout(r, 6000));
+    }
+    ban('خلصت — قولّي اللي شفته.');
+    log('خلصت اختبارات الحاوية');
+  } catch(e){ ban('حصل خطأ: ' + e.message); log('خطأ: ' + e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+window.runDiag3 = runDiag3;
+
+
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r27 */
+/* build: r28 */
 </script></body></html>
