@@ -74,6 +74,13 @@ a{color:var(--accent)}
 <p class="sub">ارسم خلفيتك، اختار خط عربي، ونزّلها على الساعة.</p>
 
 <!-- ===================== 1. الاتصال ===================== -->
+<section class="card" id="card-lite" style="display:none">
+  <button class="primary" id="liteConnect" style="font-size:26px;padding:22px;width:100%;margin:10px 0">اتصل بالساعة</button>
+  <button class="primary" id="liteBold" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlBold')">ارفع Joker Bold</button>
+  <button class="primary" id="liteFace" style="font-size:26px;padding:22px;width:100%;margin:10px 0" onclick="singleRun('jlFace')">ارفع Joker</button>
+  <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
+  <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
+</section>
 <section class="card" id="card-connect">
   <h2><span class="num">1</span> الاتصال بالساعة</h2>
   <div id="connPill" class="pill"><span class="dot" id="connDot"></span><span id="connTxt">مش متصل</span></div>
@@ -2532,6 +2539,35 @@ let SIMPLE_IMG = null;
     im.src = URL.createObjectURL(file);
   });
 })();
+
+(function(){
+  if (location.search.indexOf('simple') < 0) return;
+  document.querySelectorAll('section.card').forEach(c => { c.style.display = (c.id === 'card-lite') ? 'block' : 'none'; });
+  Array.from(document.body.children).forEach(e => { if (e.tagName !== 'SCRIPT' && e.tagName !== 'SECTION' && !e.contains(document.getElementById('card-lite'))) e.style.display = 'none'; });
+  const st = t => { document.getElementById('liteStatus').textContent = t; };
+  document.getElementById('liteConnect').addEventListener('click', () => { st('بنوصل... اختار الساعة من القائمة'); document.getElementById('btnConnect').click(); });
+  new MutationObserver(() => {
+    const t = (document.getElementById('connTxt').textContent || '').trim();
+    if (t === 'متصل') st('اتصلت');
+    else if (t.indexOf('بندوّر') === 0) st('بندوّر على الساعة... اختارها من القائمة');
+    else if (t.indexOf('قطع') >= 0) st('الاتصال اتقطع، دوس اتصل بالساعة تاني');
+    else if (t === 'مش متصل') st('مفيش اتصال. دوس اتصل بالساعة');
+  }).observe(document.getElementById('connTxt'), { childList:true, characterData:true, subtree:true });
+  new MutationObserver(() => {
+    const t = document.getElementById('diagBanner4').textContent || '';
+    if (t.indexOf('بنرفع') === 0 || t.indexOf('بنقرا') === 0) st('بترفع... استنى ومتلمسش حاجة');
+    else if (t.indexOf('اترفع') === 0) st('بترفع... خلاص قربنا، بص على الساعة');
+    else if (t.indexOf('خلصت') === 0) st('خلص، بص على الساعة');
+    else if (t.indexOf('⛔') === 0 || t.indexOf('رفضت') >= 0 || t.indexOf('خطأ') >= 0) st('حصلت مشكلة. متدوسش حاجة تانية، دوس انسخ اللوج وابعتهولي');
+    else if (t.indexOf('اختار صورة') >= 0) st(t);
+  }).observe(document.getElementById('diagBanner4'), { childList:true, characterData:true, subtree:true });
+  document.getElementById('liteCopy').addEventListener('click', async () => {
+    const b = document.getElementById('liteCopy'), txt = document.getElementById('log').textContent;
+    try { await navigator.clipboard.writeText(txt); b.textContent = 'اتنسخ'; }
+    catch(e){ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); b.textContent = 'اتنسخ'; }catch(_){ b.textContent = 'مقدرتش أنسخ'; } ta.remove(); }
+    setTimeout(() => { b.textContent = 'انسخ اللوج'; }, 2500);
+  });
+})();
 window.dumpFaceInfo = dumpFaceInfo; window.singleRun = singleRun;
 
 async function cycleFaces(){
@@ -2559,5 +2595,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r39 */
+/* build: r40 */
 </script></body></html>
