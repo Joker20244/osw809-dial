@@ -191,6 +191,14 @@ a{color:var(--accent)}
     <button id="btnProbe" class="ready">اسأل الساعة عن قناة الوشوش (قراءة فقط)</button>
     <button id="btnProbe74" class="ready">جرّب قناة 0x74 بطول صفر</button>
     <button class="primary" id="btnUBG">ارفع الوش بالطريقة الصح (ملف UBG)</button>
+    <div class="row" id="encRow" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+      <button class="ready" id="encLE">جرّب ١: LE</button>
+      <button class="ready" id="encLEflip">جرّب ٢: LE + صفوف مقلوبة</button>
+      <button class="ready" id="encBE">جرّب ٣: BE</button>
+      <button class="ready" id="encBEflip">جرّب ٤: BE + صفوف مقلوبة</button>
+      <button class="ready" id="encLEswap">جرّب ٥: LE + أحمر/أزرق</button>
+      <button class="ready" id="encLEbgfirst">جرّب ٦: LE + الخلفية الأول</button>
+    </div>
     <button id="btnShow6" class="ready">اعرض وش ٦ (وش الصورة)</button>
     <button id="btnPhotoTrials" class="ready">جرّب نسخ وش الصورة (٤ محاولات)</button>
     <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
@@ -1617,9 +1625,29 @@ async function readAvail(){
   log('الساعة ما ردتش على سؤال الميزانية — هنستخدم ' + AVAIL_DEFAULT);
   return null;
 }
+let ENC = { order: 'le', flipY: false, swapRB: false, bgFirst: false };
+function px565(cv, opt){
+  const w = cv.width, h = cv.height;
+  const img = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  const out = new Uint8Array(w * h * 2);
+  let o = 0;
+  for (let y = 0; y < h; y++){
+    const sy = opt.flipY ? (h - 1 - y) : y;
+    for (let x = 0; x < w; x++){
+      const i = (sy * w + x) * 4;
+      let r = img[i], g = img[i + 1], b = img[i + 2];
+      if (opt.swapRB){ const t = r; r = b; b = t; }
+      const v = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+      if (opt.order === 'le'){ out[o] = v & 255; out[o + 1] = (v >> 8) & 255; }
+      else { out[o] = (v >> 8) & 255; out[o + 1] = v & 255; }
+      o += 2;
+    }
+  }
+  return out;
+}
 function maxThumbH(avail){
   const bgBytes = 240 * 296 * 2;
-  const room = avail - 258 - 16 - 1024 - bgBytes;
+  const room = avail - 258 - 16 - bgBytes;
   let th = THUMB_H;
   if (room > 0) th = Math.min(THUMB_H, Math.floor((room / 2) / THUMB_W));
   return Math.max(40, th);
@@ -1632,10 +1660,11 @@ function buildUBG(avail, th){
   bg.getContext('2d').drawImage(src, 0, 0, 240, 296);
   const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = th;
   thc.getContext('2d').drawImage(bg, 0, 0, THUMB_W, th);
-  const sThumb = segImage(rgb565(thc, 'be'), 0x05);
-  const sBg    = segImage(rgb565(bg, 'be'), 0x05);
+  const sThumb = segImage(px565(thc, ENC), 0x05);
+  const sBg    = segImage(px565(bg, ENC), 0x05);
   const content = new Uint8Array(sThumb.length + sBg.length);
-  content.set(sThumb, 0); content.set(sBg, sThumb.length);
+  const first = ENC.bgFirst ? sBg : sThumb, second = ENC.bgFirst ? sThumb : sBg;
+  content.set(first, 0); content.set(second, first.length);
   const total = content.length + 258;
   const out = new Uint8Array(total);
   const magic = 'UBG CODE';
@@ -1645,13 +1674,14 @@ function buildUBG(avail, th){
   const d = new Uint8Array(244);
   d[0] = 1;
   d.set(u32le(id), 8);
-  d.set(u32le(sThumb.length), 12);
+  d.set(u32le(first.length), 12);
   out.set(d, 12);
   out.set(content, 256);
   const c = crc16Range(out, 12, total - 2);
   out[total - 2] = c & 0xFF;
   out[total - 1] = (c >> 8) & 0xFF;
   log('حاوية UBG: ' + total + ' بايت (مصغرة ' + THUMB_W + 'x' + th + ' = ' + sThumb.length + ' + خلفية ' + sBg.length + ')، id ' + id);
+  log('الترميز: ' + ENC.order.toUpperCase() + (ENC.flipY ? ' + صفوف مقلوبة' : '') + (ENC.swapRB ? ' + RGB معكوس' : '') + (ENC.bgFirst ? ' + الخلفية الأول' : ''));
   log('الميزانية ' + avail + ' — الحاوية ' + (total <= avail ? 'جواها (فاضل ' + (avail - total) + ')' : 'أكبر منها بـ' + (total - avail)));
   return out;
 }
@@ -1689,8 +1719,27 @@ async function uploadUBG(){
   await readCount('بعد الرفع');
   $('flashTxt').textContent = 'خلصنا. بص على الساعة: لو الوش اتغير يبقى نجحنا. ابعتلي السجل.';
 }
+const ENCS = {
+  encLE:       { order: 'le', flipY: false, swapRB: false, bgFirst: false },
+  encLEflip:   { order: 'le', flipY: true,  swapRB: false, bgFirst: false },
+  encBE:       { order: 'be', flipY: false, swapRB: false, bgFirst: false },
+  encBEflip:   { order: 'be', flipY: true,  swapRB: false, bgFirst: false },
+  encLEswap:   { order: 'le', flipY: false, swapRB: true,  bgFirst: false },
+  encLEbgfirst:{ order: 'le', flipY: false, swapRB: false, bgFirst: true  }
+};
+Object.keys(ENCS).forEach(function(id){
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('click', async () => {
+    el.disabled = true;
+    ENC = ENCS[id];
+    try { await uploadUBG(); } catch(e){ log('خطأ: ' + e.message); }
+    el.disabled = false;
+  });
+});
 $('btnUBG').addEventListener('click', async () => {
   $('btnUBG').disabled = true;
+  ENC = { order: 'le', flipY: false, swapRB: false, bgFirst: false };
   try { await uploadUBG(); } catch(e){ log('خطأ: ' + e.message); }
   $('btnUBG').disabled = false;
 });
@@ -1913,5 +1962,5 @@ if (location.hash === '#selftest'){
 }
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r21 */
+/* build: r22 */
 </script></body></html>
