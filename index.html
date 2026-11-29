@@ -2303,12 +2303,13 @@ async function dumpFaceInfo(){
 }
 function buildPadded(opt, b1, total){
   /* حاوية كلها بحجم total بالظبط: طول كل مقطع في الوصف = الطول الحقيقي بعد الحشو، والـ CRC على الكل */
-  const bgBytes = px565(patCanvas('red'), opt);
+  const bgBytes = rleBasic(patCanvas('red'), opt);
   const thc = document.createElement('canvas'); thc.width = THUMB_W; thc.height = THUMB_H;
   thc.getContext('2d').drawImage(patCanvas('red'), 0, 0, THUMB_W, THUMB_H);
-  const thRaw = px565(thc, opt);
+  const thRaw = rleBasic(thc, opt);
   const room = total - 258 - 16;
-  const bgLen = room - thRaw.length;
+  const thLen = 8 + thRaw.length;
+  const bgLen = room - thLen;
   const mk = (data, len) => {
     const blk = new Uint8Array(8 + len);
     blk[0] = 0x05; blk[1] = b1; blk[2] = 0; blk[3] = 0;
@@ -2457,5 +2458,5 @@ window.cycleFaces = cycleFaces;
 
 
 window.__test = { buildFace, validateFace, crc16, state, renderPreview, geo, setTime: t => { state.time = t; renderPreview(); } };
-/* build: r34 */
+/* build: r35 */
 </script></body></html>
