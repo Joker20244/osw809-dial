@@ -185,6 +185,7 @@ a{color:var(--accent)}
     <button class="ready" data-kind="bold">جهّز وش جاهز: Joker Bold</button>
     <button class="ready" data-kind="face">جهّز وش جاهز: Joker</button>
     <button class="ready" data-kind="test">وش فاضي للاختبار (أصغر ملف)</button>
+    <button id="btnTry" class="ready" style="display:none">جرّب نسخ تانية للرفع (0x6E / حجم مضاعف / B4 11)</button>
     <a id="dlLink" class="dlLink" style="display:none" download>نزّل الملف .bin</a>
   </div>
   <button id="btnBuild">جهّز الملف من التصميم (من غير بلوتوث)</button>
@@ -659,7 +660,12 @@ async function writeChunks(bytes, total){
       log('حجم القطعة من الساعة: ' + chunk);
       continue;
     }
-    if (op !== SLOT_GALLERY) continue;
+    if (op !== activeSlot) continue;
+    if (p.length === 9 && p[5] === 0xFF && p[6] === 0xFF && (p[7] || p[8])){
+      const code = ((p[7] << 8) | p[8]).toString(16);
+      log('الساعة رفضت الإعلان عن الملف، كود 0x' + code);
+      return { rejected: true, code: code };
+    }
     if (p[3] === 0x07){
       const idx = (p[5] << 8) | p[6];
       const start = idx * chunk, stop = Math.min(start + chunk, bytes.length);
@@ -675,12 +681,19 @@ async function writeChunks(bytes, total){
       return { done: false, stop };
     }
     if (p[3] === 0x09){
-      const got = (((p[5] << 24) | (p[6] << 16) | (p[7] << 8) | p[8]) >>> 0) & 0xFFFF;
-      return { done: true, crc: got };
+      const raw = (((p[5] << 24) | (p[6] << 16) | (p[7] << 8) | p[8]) >>> 0);
+      log('الساعة بعتت CRC خام 0x' + raw.toString(16).padStart(8,'0') + ' — كـ16 بت 0x' + (raw & 0xFFFF).toString(16).padStart(4,'0'));
+      return { done: true, crc: raw & 0xFFFF, raw: raw };
     }
   }
 }
 
+let activeSlot = SLOT_GALLERY;
+async function flashSlot(bytes, slot){
+  const keep = activeSlot;
+  activeSlot = slot;
+  try { return await flash(bytes); } finally { activeSlot = keep; }
+}
 async function flash(bytes){
   const total = bytes.length;
   const myCrc = crc16(bytes);
@@ -692,19 +705,25 @@ async function flash(bytes){
     attempt++;
     try {
       chunk = chunk > 20 ? 244 : 20;
+      log('حجم القطعة اللي بنستخدمه: ' + chunk + (chunk === 244 ? ' (افتراضي زي dawfu لو الساعة مكتبتش حجم)' : ''));
       $('prog').style.width = '0%';
-      await send(SLOT_GALLERY, u32be(total));
+      await send(activeSlot, u32be(total));
       for (;;){
         const r = await writeChunks(bytes, total);
+        if (r.rejected) throw new Error('الساعة رفضت الملف (كود 0x' + r.code + ')');
         if (r.done){
           const ok = r.crc === myCrc;
-          await send(SLOT_GALLERY, new Uint8Array(ok ? [0,0,0,0] : [255,255,255,255]));
-          if (!ok) throw new Error('الملف وصل غلط (CRC). جرّب تاني.');
+          log('CRC بتاعنا 0x' + myCrc.toString(16).padStart(4,'0') + ' — بتاع الساعة 0x' + r.crc.toString(16).padStart(4,'0') + (ok ? ' (متطابق)' : ' (مختلف)'));
+          await send(activeSlot, new Uint8Array([0,0,0,0]));
+          if (!ok){
+            log('تحذير: CRC مختلف. بنكمل زي dawfu (بتبعت 0000 وبتكمل الرفع). لو الواجهة طلعت غلط: ارجع لواجهة أصلية.');
+            $('flashTxt').textContent = 'اترفع، بس الـ CRC مش متطابق — بص على الساعة.';
+          }
           await new Promise(res => setTimeout(res, 1200));
           await send(0x19, new Uint8Array([APPLY_GALLERY]));
           $('prog').style.width = '100%';
-          $('flashTxt').textContent = 'اترفع! الساعة المفروض تعرضه دلوقتي.';
-          log('تم الرفع بنجاح');
+          if (ok) $('flashTxt').textContent = 'اترفع! الساعة المفروض تعرضه دلوقتي.';
+          log(ok ? 'تم الرفع بنجاح' : 'تم الرفع (مع تحذير CRC)');
           setTimeout(queryFace, 1500);
           return true;
         }
@@ -720,6 +739,7 @@ async function flash(bytes){
         await new Promise(res => setTimeout(res, 1500));
         continue;
       }
+      $('btnTry').style.display = 'block';
       throw e;
     }
   }
@@ -1070,6 +1090,61 @@ function buildReady(kind){
   link.style.display = 'block';
   renderPreview();
 }
+const TRIALS = [
+  { name: 'slot 0x6E', slot: 0x6E, pad: false, pre: null },
+  { name: 'slot 0x74 مع حجم مضاعف 8192', slot: 0x74, pad: true, pre: null },
+  { name: 'slot 0x74 بعد تسجيل B4 11', slot: 0x74, pad: false, pre: 0x11 },
+  { name: 'slot 0x6E مع حجم مضاعف 8192', slot: 0x6E, pad: true, pre: null }
+];
+function padTo(bytes, n){
+  if (bytes.length % n === 0) return bytes;
+  const out = new Uint8Array(Math.ceil(bytes.length / n) * n);
+  out.set(bytes, 0);
+  return out;
+}
+async function tryVariant(base, v){
+  const bytes = v.pad ? padTo(base, 8192) : base;
+  log('=== تجربة: ' + v.name + ' (حجم ' + bytes.length + ')');
+  queue = []; waiters = [];
+  if (v.pre !== null){
+    await send(0xB4, new Uint8Array([v.pre, 0x00, 0x00]));
+    await new Promise(r => setTimeout(r, 400));
+  }
+  await send(v.slot, u32be(bytes.length));
+  let first;
+  try { first = await next(4000); } catch(e){ log('مفيش رد من الساعة على الإعلان'); return false; }
+  if (first && first.length === 9 && first[5] === 0xFF && first[6] === 0xFF && (first[7] || first[8])){
+    log('مرفوض بكود 0x' + (((first[7] << 8) | first[8]).toString(16)));
+    return false;
+  }
+  if (first && first.length === 7 && first[4] === v.slot){
+    log('الساعة طلبت أول قطعة — بنكمل الرفع بالسلوت 0x' + v.slot.toString(16));
+    queue.unshift(first);
+    try {
+      const ok = await flashSlot(bytes, v.slot);
+      if (ok) log('نجحت التجربة: ' + v.name);
+      return ok;
+    } catch(e){ log('فشلت التجربة: ' + e.message); return false; }
+  }
+  log('رد غير متوقع: ' + hex(first));
+  return false;
+}
+async function runTrials(){
+  const src = imported || lastBuild;
+  if (!src){ $('flashTxt').textContent = 'جهّز ملف الأول.'; return; }
+  const base = src.bytes;
+  for (const v of TRIALS){
+    const ok = await tryVariant(base, v);
+    if (ok){ $('flashTxt').textContent = 'نجحت: ' + v.name; return; }
+    await new Promise(r => setTimeout(r, 800));
+  }
+  $('flashTxt').textContent = 'كل التجارب اترفضت — ابعتلي السجل.';
+}
+$('btnTry').addEventListener('click', async () => {
+  $('btnTry').disabled = true;
+  try { await runTrials(); } catch(e){ log('خطأ في التجارب: ' + e.message); }
+  $('btnTry').disabled = false;
+});
 document.querySelectorAll('button.ready').forEach(function(btn){
   btn.addEventListener('click', function(){
     try { buildReady(btn.dataset.kind); }
