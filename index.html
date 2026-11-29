@@ -90,6 +90,10 @@ a{color:var(--accent)}
   <button id="liteS1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('tpl')">اختبار ١: ابعت الوش الأصلي الجاهز (٩٧٬٦٠٤ بايت)</button>
   <button id="liteS2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('joker')">اختبار ٢: ابعت وش جوكر الدهبي (١٠٣٬٠٥٦ بايت)</button>
   <button id="liteSt" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeStatus()">حالة الوشوش (قراءة بس)</button>
+  <button id="liteS3" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('c1')">اختبار ٣: ابعت وش MoYoung رسمي صغير (٢٦٬٦٥٢ بايت)</button>
+  <button id="liteW1" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(18757)">اعرض الوش الرسمي (بعد اختبار ٣)</button>
+  <button id="liteS4" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeSend('c2')">اختبار ٤: ابعت وش جوكر MoYoung (٩٧٬١١٩ بايت)</button>
+  <button id="liteW2" class="storeonly" style="display:none;font-size:22px;padding:18px;width:100%;margin:10px 0" onclick="storeShow(9999)">اعرض وش جوكر (بعد اختبار ٤)</button>
   <div id="liteStatus" style="margin:14px 0;padding:18px;border-radius:12px;background:#1b2230;border:1px solid #2c3a4f;text-align:center;font-size:24px;font-weight:700">دوس "اتصل بالساعة" الأول</div>
   <button class="ghost" id="liteCopy" style="width:100%;margin-top:30px">انسخ اللوج</button>
 </section>
@@ -2684,8 +2688,10 @@ window.query3 = query3;
 
 /* r47: store-format face test (0x74), template first then Joker's. Only visible with ?simple&store */
 const STORE_INFO = {
-  tpl:   { name: 'الوش الأصلي 30599', len: 97604,  b64: 'STORE_TPL_B64' },
-  joker: { name: 'وش جوكر الدهبي',   len: 103056, b64: 'STORE_JOKER_B64' }
+  tpl:   { name: 'الوش الأصلي 30599', len: 97604,  b64: 'STORE_TPL_B64', file: 'store_tpl.js', btn: 'liteS1', hdr: 0x23 },
+  joker: { name: 'وش جوكر الدهبي',   len: 103056, b64: 'STORE_JOKER_B64', file: 'store_joker.js', btn: 'liteS2', hdr: 0x23 },
+  c1:    { name: 'وش MoYoung رسمي 18757', len: 26652,  b64: 'STORE_C1_B64', file: 'store_c1.js', btn: 'liteS3', hdr: 0x81 },
+  c2:    { name: 'وش جوكر MoYoung 9999',  len: 97119,  b64: 'STORE_C2_B64', file: 'store_c2.js', btn: 'liteS4', hdr: 0x81 }
 };
 function storeLoadOne(src, key){
   return new Promise((res, rej) => {
@@ -2695,18 +2701,16 @@ function storeLoadOne(src, key){
     document.head.appendChild(sc);
   });
 }
-function storeLoadData(which){
-  return which === 'tpl' ? storeLoadOne('store_tpl.js', 'STORE_TPL_B64') : storeLoadOne('store_joker.js', 'STORE_JOKER_B64');
-}
+function storeLoadData(which){ return storeLoadOne(STORE_INFO[which].file, STORE_INFO[which].b64); }
 async function storeSend(which){
-  const info = STORE_INFO[which]; const btn = $(which === 'tpl' ? 'liteS1' : 'liteS2');
+  const info = STORE_INFO[which]; const btn = $(info.btn);
   if (btn && btn.disabled) return;
   const el = document.getElementById('liteStatus');
   try {
     await storeLoadData(which);
     const bin = atob(window[info.b64]); const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (bytes.length !== info.len || bytes[0] !== 0x23){ log('⛔ الملف مش مظبوط (' + bytes.length + ' بايت). مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الملف غلط. مفيش حاجة اتبعتت'; return; }
+    if (bytes.length !== info.len || bytes[0] !== info.hdr){ log('⛔ الملف مش مظبوط (' + bytes.length + ' بايت). مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الملف غلط. مفيش حاجة اتبعتت'; return; }
     if (!confirm('هتبعت ' + info.name + ' للساعة. لو حصلت مشكلة الساعة ترجع بالأمر ١٩ من التطبيق. تكمل؟')) return;
     if (btn) btn.disabled = true;
     log('=== اختبار الوش الجاهز: ' + info.name + ' — ' + bytes.length + ' بايت — CRC ' + crc16(bytes).toString(16));
@@ -2756,10 +2760,35 @@ async function storeStatus(){
   finally { if (btn) btn.disabled = false; }
 }
 window.storeStatus = storeStatus;
+
+/* r49: switch to an installed downloaded face by id: B4 11 <id u32 LE> 01, only if B4 12 lists it */
+async function storeShow(id){
+  const el = document.getElementById('liteStatus');
+  const btn = $(id === 18757 ? 'liteW1' : 'liteW2'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
+  try {
+    log('=== اعرض الوش ' + id + ' (بعد ما نتأكد إنه في القائمة)');
+    queue = []; await send(0xB4, new Uint8Array([0x12]));
+    const end = Date.now() + 3500; let got = null;
+    while (Date.now() < end){ let p; try { p = await next(end - Date.now()); } catch(e){ break; } if (p && p.length >= 6 && p[4] === 0xB4 && p[5] === 0x12){ got = p; break; } }
+    log('B4 12 رد: ' + (got ? hex(got) : 'مفيش رد'));
+    const ids = []; if (got){ for (let i = 6; i + 4 <= got.length - 0; i += 4){ ids.push((got[i] | (got[i+1] << 8) | (got[i+2] << 16) | (got[i+3] * 16777216)) >>> 0); } }
+    log('الأرقام في القائمة: ' + ids.join(', '));
+    if (ids.indexOf(id) < 0){ log('الوش ' + id + ' مش في قائمة الساعة. مفيش حاجة اتبعتت.'); if (el) el.textContent = 'الوش مش متسجل في الساعة. دوس انسخ اللوج'; return; }
+    await new Promise(r => setTimeout(r, 800));
+    await send(0xB4, new Uint8Array([0x11, id & 255, (id >> 8) & 255, (id >> 16) & 255, (id >>> 24) & 255, 0x01]));
+    await new Promise(r => setTimeout(r, 1500));
+    let f = null; try { f = await queryFace(); } catch(e){ }
+    log('الوش الحالي (0x29): ' + f);
+    await pullLog(1200);
+    if (el) el.textContent = 'خلص. بص على الساعة وبعدين دوس انسخ اللوج';
+  } catch(e){ log('خطأ: ' + e.message); if (el) el.textContent = 'حصلت مشكلة. دوس انسخ اللوج'; }
+  finally { if (btn) btn.disabled = false; }
+}
+window.storeShow = storeShow;
 (function(){
   if (location.search.indexOf('store') < 0) return;
-  document.querySelectorAll('#card-lite button').forEach(b => { if (!['liteConnect','liteS1','liteS2','liteSt','liteCopy'].includes(b.id)) b.style.display = 'none'; });
-  document.querySelectorAll('#card-lite .storeonly').forEach(b => { b.style.display = 'block'; });
+  document.querySelectorAll('#card-lite button').forEach(b => { if (!['liteConnect','liteS3','liteW1','liteS4','liteW2','liteSt','liteCopy'].includes(b.id)) b.style.display = 'none'; });
+  document.querySelectorAll('#card-lite .storeonly').forEach(b => { if (['liteS1','liteS2'].indexOf(b.id) < 0) b.style.display = 'block'; });
 })();
 async function queryBA(){
   const btn = $('liteQBA'); if (btn && btn.disabled) return; if (btn) btn.disabled = true;
